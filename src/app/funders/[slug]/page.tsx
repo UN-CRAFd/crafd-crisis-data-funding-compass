@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import FunderProfilePage from "@/components/FunderProfilePage";
 
 export default async function FunderPage({
@@ -6,5 +7,9 @@ export default async function FunderPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  return <FunderProfilePage slug={decodeURIComponent(slug)} />;
+  return (
+    <Suspense>
+      <FunderProfilePage slug={decodeURIComponent(slug)} />
+    </Suspense>
+  );
 }

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, Network, Search } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import SiteFooter from "@/components/SiteFooter";
@@ -52,13 +52,7 @@ const CO_FUNDER_LIMIT = 10;
 const AGENCY_LIMIT = 6;
 const EMPTY_STRINGS: string[] = [];
 const NOOP = () => {};
-
-interface NetworkData {
-  organizationsWithProjects: OrganizationWithProjects[];
-  allOrganizations: OrganizationWithProjects[];
-  investmentThemes: string[];
-  investmentThemesByType: Record<string, string[]>;
-}
+const EMPTY_THEMES: Record<string, string[]> = {};
 
 const card =
   "rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-700 dark:bg-slate-900";
@@ -68,17 +62,18 @@ const pct = (part: number, whole: number) =>
 
 export default function FunderProfilePage({ slug }: { slug: string }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { showGeneralContributions } = useGeneralContributions();
 
   const [organizations, setOrganizations] = useState<OrganizationWithProjects[] | null>(null);
   const [memberStates, setMemberStates] = useState<Set<string> | null>(null);
   const [agencies, setAgencies] = useState<string[]>([]);
-  const [includeUN, setIncludeUN] = useState(false);
+  const [includeUN, setIncludeUN] = useState(() => searchParams.get("un") === "1");
   const [showAllAgencies, setShowAllAgencies] = useState(false);
   const [showAllCoFunders, setShowAllCoFunders] = useState(false);
   const [compareSearch, setCompareSearch] = useState("");
   const [showNetwork, setShowNetwork] = useState(true);
-  const [networkRaw, setNetworkRaw] = useState<NetworkData | null>(null);
   const [orgAgenciesMap, setOrgAgenciesMap] = useState<
     Record<string, Record<string, string[]>>
   >({});
@@ -144,20 +139,19 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
     };
   }, [funder]);
 
-  // Network graph data: same request Insights makes for a selected funder
+  // Network graph: the full organizations (with projects) this funder supports,
+  // from the list the page already has (respecting the UN toggle)
+  const networkOrgs = useMemo(() => {
+    if (!organizations || !memberStates || !funder) return [];
+    const ids = new Set(
+      getSupportedOrganizations(organizations, funder, memberStates, includeUN).map((o) => o.id),
+    );
+    return organizations.filter((o) => ids.has(o.id));
+  }, [organizations, memberStates, funder, includeUN]);
+
   useEffect(() => {
     if (!funder) return;
     let cancelled = false;
-    fetch("/api/dashboard", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ donorCountries: [funder], showGeneralContributions: false }),
-    })
-      .then((r) => r.json())
-      .then((d) => {
-        if (!cancelled) setNetworkRaw(d);
-      })
-      .catch(() => {});
     fetch("/api/modal-maps")
       .then((r) => r.json())
       .then((d) => {
@@ -168,18 +162,6 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
       cancelled = true;
     };
   }, [funder]);
-
-  const networkData = useMemo(() => {
-    if (!networkRaw) return null;
-    if (includeUN) return networkRaw;
-    return {
-      ...networkRaw,
-      allOrganizations: networkRaw.allOrganizations.filter((o) => o.type !== "United Nations"),
-      organizationsWithProjects: networkRaw.organizationsWithProjects.filter(
-        (o) => o.type !== "United Nations",
-      ),
-    };
-  }, [networkRaw, includeUN]);
 
   const profile = useMemo(() => {
     if (!organizations || !memberStates || !funder) return null;
@@ -293,7 +275,11 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
       type="button"
       role="switch"
       aria-checked={includeUN}
-      onClick={() => setIncludeUN((v) => !v)}
+      onClick={() => {
+        const next = !includeUN;
+        setIncludeUN(next);
+        router.replace(next ? `${pathname}?un=1` : pathname, { scroll: false });
+      }}
       className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:outline-none ${
         includeUN
           ? "border-[var(--brand-border)] bg-[var(--brand-bg-lighter)] text-slate-800 dark:border-[var(--brand-border)] dark:bg-slate-800 dark:text-slate-200"
@@ -408,7 +394,9 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
                       key={f}
                       className="cursor-pointer text-sm"
                       onSelect={() =>
-                        router.push(`/insights?funders=${funderSlug},${toUrlSlug(f)}`)
+                        router.push(
+                          `/insights?funders=${funderSlug},${toUrlSlug(f)}${includeUN ? "&un=1" : ""}`,
+                        )
                       }
                     >
                       {f}
@@ -628,12 +616,12 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
                 className={`h-4 w-4 text-slate-400 transition-transform ${showNetwork ? "rotate-180" : ""}`}
               />
             </button>
-            {showNetwork && networkData && (
+            {showNetwork && (
               <div className="border-t border-slate-100 dark:border-slate-700">
                 <div style={{ height: 520 }}>
                   <NetworkGraph
-                    organizationsWithProjects={networkData.organizationsWithProjects}
-                    allOrganizations={networkData.allOrganizations}
+                    organizationsWithProjects={networkOrgs}
+                    allOrganizations={networkOrgs}
                     onOpenOrganizationModal={() => router.push("/organizations")}
                     onOpenProjectModal={() => router.push("/organizations")}
                     onOpenDonorModal={(country) =>
@@ -643,8 +631,8 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
                     availableDonorCountries={allSummaries.map((s) => s.funder)}
                     onDonorsChange={NOOP}
                     investmentThemes={EMPTY_STRINGS}
-                    allKnownInvestmentThemes={networkData.investmentThemes}
-                    investmentThemesByType={networkData.investmentThemesByType}
+                    allKnownInvestmentThemes={EMPTY_STRINGS}
+                    investmentThemesByType={EMPTY_THEMES}
                     onThemesChange={NOOP}
                     investmentTypes={EMPTY_STRINGS}
                     allKnownInvestmentTypes={TYPE_NAMES}

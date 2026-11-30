@@ -1,4 +1,4 @@
-import InsightsPage from "@/components/InsightsPage";
+import ComparePage from "@/components/ComparePage";
 import { Suspense } from "react";
 import { Compass } from "lucide-react";
 
@@ -14,7 +14,7 @@ export default function Insights() {
         </div>
       }
     >
-      <InsightsPage />
+      <ComparePage />
     </Suspense>
   );
 }
