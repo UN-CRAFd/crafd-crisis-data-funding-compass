@@ -4,6 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, ChevronDown, ChevronUp, Search, X } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   Tooltip,
@@ -16,6 +24,7 @@ import { toUrlSlug } from "@/lib/urlShortcuts";
 import { getAllMemberStates } from "@/lib/data";
 import { summarizeAllFunders } from "@/lib/funderSupport";
 import { getShortTypeName } from "@/lib/typeLabels";
+import { FUNDER_TYPES, getFunderType } from "@/config/funderTypes";
 import labels from "@/config/labels.json";
 import type { OrganizationWithProjects } from "@/types/airtable";
 
@@ -52,7 +61,7 @@ interface FunderRow {
   organizations: number;
   products: number;
   productsByType: Record<string, number>;
-  isGovernment: boolean;
+  funderType: string | null;
 }
 
 function FunderFlag({ name }: { name: string }) {
@@ -82,16 +91,19 @@ export default function FundersTable({
   organizations,
   limit,
   maxHeight,
+  showTypeFilter,
 }: {
   organizations: OrganizationWithProjects[] | null;
   limit?: number;
   maxHeight?: string;
+  showTypeFilter?: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("organizations");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [includeUN, setIncludeUN] = useState(false);
+  const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
   const [memberStates, setMemberStates] = useState<Set<string> | null>(null);
 
   useEffect(() => {
@@ -108,15 +120,18 @@ export default function FundersTable({
   const rows = useMemo<FunderRow[]>(() => {
     if (!organizations || !memberStates) return [];
     return summarizeAllFunders(organizations, memberStates, includeUN).map(
-      (r) => ({ ...r, isGovernment: memberStates.has(r.funder) }),
+      (r) => ({ ...r, funderType: getFunderType(r.funder, memberStates) }),
     );
   }, [organizations, memberStates, includeUN]);
 
   const sorted = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const filtered = q
-      ? rows.filter((r) => r.funder.toLowerCase().includes(q))
-      : rows;
+    const filtered = rows.filter(
+      (r) =>
+        (!q || r.funder.toLowerCase().includes(q)) &&
+        (selectedTypes.length === 0 ||
+          (r.funderType !== null && selectedTypes.includes(r.funderType))),
+    );
     const dir = sortDir === "asc" ? 1 : -1;
     const valueOf = (r: FunderRow) =>
       sortKey === "organizations" ? r.organizations : r.productsByType[sortKey] ?? 0;
@@ -124,7 +139,7 @@ export default function FundersTable({
       if (sortKey === "funder") return dir * a.funder.localeCompare(b.funder);
       return dir * (valueOf(a) - valueOf(b)) || a.funder.localeCompare(b.funder);
     });
-  }, [rows, query, sortKey, sortDir]);
+  }, [rows, query, sortKey, sortDir, selectedTypes]);
 
   const shown = useMemo(
     () => (limit ? sorted.slice(0, limit) : sorted),
@@ -210,6 +225,54 @@ export default function FundersTable({
             </button>
           )}
         </div>
+        {showTypeFilter && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex h-9 items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 transition-colors hover:border-slate-300 focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+              >
+                <span>
+                  {selectedTypes.length === 0
+                    ? "Select type(s)"
+                    : selectedTypes.length === 1
+                      ? selectedTypes[0]
+                      : `${selectedTypes.length} types`}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 opacity-50" aria-hidden="true" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              className="min-w-[200px] border border-slate-200 bg-white shadow-lg dark:border-slate-600 dark:bg-slate-800"
+              onCloseAutoFocus={(e) => e.preventDefault()}
+            >
+              {FUNDER_TYPES.map((type) => (
+                <DropdownMenuCheckboxItem
+                  key={type}
+                  checked={selectedTypes.includes(type)}
+                  onCheckedChange={(checked) =>
+                    setSelectedTypes((prev) =>
+                      checked ? [...prev, type] : prev.filter((t) => t !== type),
+                    )
+                  }
+                  onSelect={(e) => e.preventDefault()}
+                  className="cursor-pointer"
+                >
+                  {type}
+                </DropdownMenuCheckboxItem>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={selectedTypes.length === 0}
+                onSelect={() => setSelectedTypes([])}
+                className="cursor-pointer text-xs"
+              >
+                Clear
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         <button
           type="button"
           role="switch"
@@ -319,9 +382,9 @@ export default function FundersTable({
                           <div className="font-bold text-slate-900 dark:text-white">
                             {row.funder}
                           </div>
-                          {row.isGovernment && (
+                          {row.funderType && (
                             <div className="text-xs text-slate-400 dark:text-slate-500">
-                              Government
+                              {row.funderType}
                             </div>
                           )}
                         </div>
@@ -401,7 +464,11 @@ export default function FundersTable({
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {limit && rows.length > limit ? `Top ${limit} of ${rows.length}` : `All ${rows.length}`}{" "}
+              {query.trim() || selectedTypes.length > 0
+                ? `${sorted.length} of ${rows.length}`
+                : limit && rows.length > limit
+                  ? `Top ${limit} of ${rows.length}`
+                  : `All ${rows.length}`}{" "}
               funders, sorted by {sortLabel}. Select a heading to change the sort.
             </p>
           </div>
