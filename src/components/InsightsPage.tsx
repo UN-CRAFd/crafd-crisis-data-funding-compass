@@ -28,7 +28,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { toUrlSlug, matchesUrlSlug } from "@/lib/urlShortcuts";
-import { processDashboardData, getAgenciesForDonors, setGeneralContributionsEnabled } from "@/lib/data";
+import { processDashboardData, getAgenciesForDonors, getAllMemberStates, setGeneralContributionsEnabled } from "@/lib/data";
+import { summarizeFunderSupport } from "@/lib/funderSupport";
 
 // Always use project-level (non-core) contributions on this page
 setGeneralContributionsEnabled(false);
@@ -133,6 +134,11 @@ export default function InsightsPage() {
   const [showAllSharedOrgs, setShowAllSharedOrgs] = useState(false);
   const [includeUN, setIncludeUN] = useState(false);
   const [showAllAgencies, setShowAllAgencies] = useState(false);
+  const [memberStates, setMemberStates] = useState<Set<string> | null>(null);
+
+  useEffect(() => {
+    getAllMemberStates().then((states) => setMemberStates(new Set(states)));
+  }, []);
 
   useEffect(() => {
     setShowAllAgencies(false);
@@ -1072,8 +1078,19 @@ export default function InsightsPage() {
                 const F = selectedFunders[0];
                 const profileData = getFunderData(F);
                 const funderOrgs = sharedOrgsData;
-                const orgCount = funderOrgs.length;
-                const productCount = profileData?.stats?.dataProjects ?? 0;
+                // Shared rule (src/lib/funderSupport.ts), computed from the full unfiltered
+                // organization list, same source and rule as the Home funders table
+                const support =
+                  allOrgData && memberStates
+                    ? summarizeFunderSupport(
+                        allOrgData.allOrganizations,
+                        F,
+                        memberStates,
+                        includeUN,
+                      )
+                    : null;
+                const orgCount: number | string = support ? support.organizations : "—";
+                const productCount: number | string = support ? support.products : "—";
                 const onlyFunderOrgs = funderOrgs.filter((o) => o.totalFunders === 1);
                 const agencies: string[] = funderAgencies.get(F) ?? [];
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any

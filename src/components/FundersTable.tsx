@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toUrlSlug } from "@/lib/urlShortcuts";
+import { getAllMemberStates } from "@/lib/data";
+import { summarizeAllFunders } from "@/lib/funderSupport";
 import type { OrganizationWithProjects } from "@/types/airtable";
 
 type SortKey = "organizations" | "products" | "name";
@@ -48,32 +50,25 @@ export default function FundersTable({
   const [sortKey, setSortKey] = useState<SortKey>("organizations");
   const [includeUN, setIncludeUN] = useState(true);
 
-  // Same definition as Insights' per-funder product count: distinct products
-  // (`${id}-${projectName}`) of every organization that lists the funder.
-  const rows = useMemo<FunderRow[]>(() => {
-    if (!organizations) return [];
-    const byFunder = new Map<string, { orgs: Set<string>; products: Set<string> }>();
-    organizations.forEach((org) => {
-      // Same UN-entity rule as Insights
-      if (!includeUN && org.type === "United Nations") return;
-      (org.donorCountries ?? []).forEach((f) => {
-        let entry = byFunder.get(f);
-        if (!entry) {
-          entry = { orgs: new Set(), products: new Set() };
-          byFunder.set(f, entry);
-        }
-        entry.orgs.add(org.id);
-        org.projects.forEach((p) => entry!.products.add(`${p.id}-${p.projectName}`));
-      });
+  const [memberStates, setMemberStates] = useState<Set<string> | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAllMemberStates().then((states) => {
+      if (!cancelled) setMemberStates(new Set(states));
     });
-    return Array.from(byFunder.entries())
-      .map(([funder, e]) => ({
-        funder,
-        organizations: e.orgs.size,
-        products: e.products.size,
-      }))
-      .sort((a, b) => a.funder.localeCompare(b.funder));
-  }, [organizations, includeUN]);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Counts come from the shared rule in @/lib/funderSupport (same as the Insights profile)
+  const rows = useMemo<FunderRow[]>(() => {
+    if (!organizations || !memberStates) return [];
+    return summarizeAllFunders(organizations, memberStates, includeUN).sort(
+      (a, b) => a.funder.localeCompare(b.funder),
+    );
+  }, [organizations, memberStates, includeUN]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -177,7 +172,7 @@ export default function FundersTable({
             </tr>
           </thead>
           <tbody>
-            {organizations === null
+            {organizations === null || memberStates === null
               ? Array.from({ length: 5 }).map((_, i) => (
                   <tr key={i} className="border-b border-slate-100 dark:border-slate-800">
                     <td colSpan={6} className="px-4 py-3">

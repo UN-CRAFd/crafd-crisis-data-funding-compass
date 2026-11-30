@@ -1,0 +1,80 @@
+import type { OrganizationWithProjects, ProjectData } from "@/types/airtable";
+
+/**
+ * Shared rule for "which organizations and products does a funder support".
+ * Pure functions, no fetching: callers pass the organizations and the member states.
+ *
+ * A funder supports an organization if ANY of these is true:
+ *  1. The funder is listed on the organization (org.donorCountries).
+ *  2. The funder is listed on any of the organization's products (project.donorCountries).
+ *  3. The funder is a member state AND org.fields["Funding Type"] === "Core"
+ *     (mirrors injectMemberStateDonors on the server).
+ *
+ * Products counted: distinct `${id}-${projectName}`.
+ *  - Support via rule 1 or 3: all of the organization's products.
+ *  - Support via rule 2 only: just the products that list the funder.
+ */
+
+export interface FunderSupportSummary {
+  organizations: number;
+  products: number;
+}
+
+export const isUnEntity = (org: OrganizationWithProjects): boolean =>
+  org.type === "United Nations";
+
+const productKey = (p: ProjectData): string => `${p.id}-${p.projectName}`;
+
+/** Products of `org` that count for `funder`, or null if the funder does not support `org`. */
+export function getSupportedProducts(
+  org: OrganizationWithProjects,
+  funder: string,
+  memberStates: ReadonlySet<string>,
+): ProjectData[] | null {
+  if (org.donorCountries?.includes(funder)) return org.projects;
+  if (memberStates.has(funder) && org.fields?.["Funding Type"] === "Core") {
+    return org.projects;
+  }
+  const own = org.projects.filter((p) => p.donorCountries?.includes(funder));
+  return own.length > 0 ? own : null;
+}
+
+export function summarizeFunderSupport(
+  organizations: OrganizationWithProjects[],
+  funder: string,
+  memberStates: ReadonlySet<string>,
+  includeUN: boolean,
+): FunderSupportSummary {
+  const products = new Set<string>();
+  let orgCount = 0;
+  organizations.forEach((org) => {
+    if (!includeUN && isUnEntity(org)) return;
+    const supported = getSupportedProducts(org, funder, memberStates);
+    if (!supported) return;
+    orgCount++;
+    supported.forEach((p) => products.add(productKey(p)));
+  });
+  return { organizations: orgCount, products: products.size };
+}
+
+/** One summary per funder named on an organization or product; funders with 0 organizations are dropped. */
+export function summarizeAllFunders(
+  organizations: OrganizationWithProjects[],
+  memberStates: ReadonlySet<string>,
+  includeUN: boolean,
+): Array<FunderSupportSummary & { funder: string }> {
+  const funders = new Set<string>();
+  organizations.forEach((org) => {
+    if (!includeUN && isUnEntity(org)) return;
+    (org.donorCountries ?? []).forEach((f) => funders.add(f));
+    org.projects.forEach((p) =>
+      (p.donorCountries ?? []).forEach((f) => funders.add(f)),
+    );
+  });
+  return Array.from(funders)
+    .map((funder) => ({
+      funder,
+      ...summarizeFunderSupport(organizations, funder, memberStates, includeUN),
+    }))
+    .filter((r) => r.organizations > 0);
+}

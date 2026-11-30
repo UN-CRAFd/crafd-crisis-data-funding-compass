@@ -132,6 +132,11 @@ export async function getMemberStates(): Promise<string[]> {
   return loadMemberStates();
 }
 
+// Always loads the member states, regardless of the showGeneralContributions switch
+export async function getAllMemberStates(): Promise<string[]> {
+  return loadMemberStates();
+}
+
 export async function isMemberState(country: string): Promise<boolean> {
   if (!showGeneralContributions) return false;
   const states = await loadMemberStates();
