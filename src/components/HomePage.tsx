@@ -171,7 +171,7 @@ export default function HomePage() {
 
       {/* ── 3. Funders ── */}
       <div className="mx-auto max-w-[82rem] px-4 sm:px-6 lg:px-8">
-        <FundersTable organizations={organizations} />
+        <FundersTable organizations={organizations} maxHeight="640px" />
 
         {/* ── 4. Explore ── */}
         <div className="flex flex-col gap-2 border-t border-slate-200 py-6 dark:border-slate-700 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6">

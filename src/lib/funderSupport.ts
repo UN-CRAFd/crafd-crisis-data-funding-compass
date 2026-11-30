@@ -1,3 +1,4 @@
+import labels from "@/config/labels.json";
 import type { OrganizationWithProjects, ProjectData } from "@/types/airtable";
 
 /**
@@ -18,6 +19,31 @@ import type { OrganizationWithProjects, ProjectData } from "@/types/airtable";
 export interface FunderSupportSummary {
   organizations: number;
   products: number;
+  /** Distinct counted products per product type (full type name); a product with several types counts in each. */
+  productsByType: Record<string, number>;
+}
+
+const TYPE_NAMES: string[] = Object.values(labels.investmentTypes);
+
+/** Same two-way substring match the server and Insights use for product types. */
+export function productHasType(p: ProjectData, typeName: string): boolean {
+  const tn = typeName.toLowerCase();
+  return (p.investmentTypes ?? []).some((t) => {
+    const tl = t.toLowerCase().trim();
+    return tl !== "" && (tl.includes(tn) || tn.includes(tl));
+  });
+}
+
+function countByType(products: Iterable<ProjectData>): Record<string, number> {
+  const counts: Record<string, number> = Object.fromEntries(
+    TYPE_NAMES.map((t) => [t, 0]),
+  );
+  for (const p of products) {
+    TYPE_NAMES.forEach((t) => {
+      if (productHasType(p, t)) counts[t]++;
+    });
+  }
+  return counts;
 }
 
 export const isUnEntity = (org: OrganizationWithProjects): boolean =>
@@ -45,16 +71,20 @@ export function summarizeFunderSupport(
   memberStates: ReadonlySet<string>,
   includeUN: boolean,
 ): FunderSupportSummary {
-  const products = new Set<string>();
+  const products = new Map<string, ProjectData>();
   let orgCount = 0;
   organizations.forEach((org) => {
     if (!includeUN && isUnEntity(org)) return;
     const supported = getSupportedProducts(org, funder, memberStates);
     if (!supported) return;
     orgCount++;
-    supported.forEach((p) => products.add(productKey(p)));
+    supported.forEach((p) => products.set(productKey(p), p));
   });
-  return { organizations: orgCount, products: products.size };
+  return {
+    organizations: orgCount,
+    products: products.size,
+    productsByType: countByType(products.values()),
+  };
 }
 
 /** One summary per funder named on an organization or product; funders with 0 organizations are dropped. */

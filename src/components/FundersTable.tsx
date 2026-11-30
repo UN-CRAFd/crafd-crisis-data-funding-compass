@@ -1,55 +1,97 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Search, X } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { getCountryFlagUrl } from "@/components/CountryFlag";
 import { toUrlSlug } from "@/lib/urlShortcuts";
 import { getAllMemberStates } from "@/lib/data";
 import { summarizeAllFunders } from "@/lib/funderSupport";
+import { getShortTypeName } from "@/lib/typeLabels";
+import labels from "@/config/labels.json";
 import type { OrganizationWithProjects } from "@/types/airtable";
 
-type SortKey = "organizations" | "products" | "name";
+// Column order of the type heatmap
+const TYPE_KEYS = [
+  "data",
+  "analytics",
+  "infrastructure",
+  "human",
+  "learning",
+  "standards",
+] as const;
+const TYPES = TYPE_KEYS.map((k) => ({
+  key: k,
+  fullName: labels.investmentTypes[k],
+  shortName: getShortTypeName(labels.investmentTypes[k]),
+}));
 
-const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [
-  { value: "organizations", label: "Most organizations" },
-  { value: "products", label: "Most products" },
-  { value: "name", label: "Name (A–Z)" },
-];
+// 5 shades of the brand yellow, lightest to darkest
+const SHADE_PERCENT = [10, 30, 50, 75, 100];
+const shadeColor = (level: number) =>
+  `color-mix(in srgb, var(--brand-primary) ${SHADE_PERCENT[level]}%, transparent)`;
+
+function shadeLevel(value: number, max: number): number {
+  if (value <= 0 || max <= 0) return 0;
+  return 1 + Math.min(3, Math.floor((value / max) * 4));
+}
+
+type SortKey = "funder" | "organizations" | string; // string = full type name
+type SortDir = "asc" | "desc";
 
 interface FunderRow {
   funder: string;
   organizations: number;
   products: number;
+  productsByType: Record<string, number>;
+  isGovernment: boolean;
 }
 
-// Placeholders: these will come from new Airtable fields (funder type, budget) later.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-function getFunderPlaceholderFields(_funder: string) {
-  return {
-    type: "—",
-    estDataFunding: "$[ ]M",
-    status: "Budget pending",
-  };
+function FunderFlag({ name }: { name: string }) {
+  const url = getCountryFlagUrl(name);
+  if (!url) {
+    return (
+      <span
+        aria-hidden="true"
+        className="inline-block h-6 w-6 shrink-0 rounded-full bg-slate-200 dark:bg-slate-700"
+      />
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={url}
+      alt=""
+      aria-hidden="true"
+      width={24}
+      height={24}
+      className="h-6 w-6 shrink-0 rounded-full object-cover grayscale"
+    />
+  );
 }
 
 export default function FundersTable({
   organizations,
+  limit,
+  maxHeight,
 }: {
   organizations: OrganizationWithProjects[] | null;
+  limit?: number;
+  maxHeight?: string;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("organizations");
-  const [includeUN, setIncludeUN] = useState(true);
-
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [includeUN, setIncludeUN] = useState(false);
   const [memberStates, setMemberStates] = useState<Set<string> | null>(null);
 
   useEffect(() => {
@@ -65,37 +107,87 @@ export default function FundersTable({
   // Counts come from the shared rule in @/lib/funderSupport (same as the Insights profile)
   const rows = useMemo<FunderRow[]>(() => {
     if (!organizations || !memberStates) return [];
-    return summarizeAllFunders(organizations, memberStates, includeUN).sort(
-      (a, b) => a.funder.localeCompare(b.funder),
+    return summarizeAllFunders(organizations, memberStates, includeUN).map(
+      (r) => ({ ...r, isGovernment: memberStates.has(r.funder) }),
     );
   }, [organizations, memberStates, includeUN]);
 
-  const visible = useMemo(() => {
+  const sorted = useMemo(() => {
     const q = query.trim().toLowerCase();
     const filtered = q
       ? rows.filter((r) => r.funder.toLowerCase().includes(q))
       : rows;
+    const dir = sortDir === "asc" ? 1 : -1;
+    const valueOf = (r: FunderRow) =>
+      sortKey === "organizations" ? r.organizations : r.productsByType[sortKey] ?? 0;
     return [...filtered].sort((a, b) => {
-      if (sortKey === "organizations")
-        return b.organizations - a.organizations || a.funder.localeCompare(b.funder);
-      if (sortKey === "products")
-        return b.products - a.products || a.funder.localeCompare(b.funder);
-      return a.funder.localeCompare(b.funder);
+      if (sortKey === "funder") return dir * a.funder.localeCompare(b.funder);
+      return dir * (valueOf(a) - valueOf(b)) || a.funder.localeCompare(b.funder);
     });
-  }, [rows, query, sortKey]);
+  }, [rows, query, sortKey, sortDir]);
 
-  const open = (funder: string) =>
-    router.push(
-      `/insights?funders=${toUrlSlug(funder)}`,
-    );
+  const shown = useMemo(
+    () => (limit ? sorted.slice(0, limit) : sorted),
+    [sorted, limit],
+  );
 
-  const th = "px-4 py-2.5 text-xs font-semibold text-slate-500 dark:text-slate-400";
+  const maxOrgs = Math.max(...shown.map((r) => r.organizations), 0);
+  const maxByType = useMemo(() => {
+    const m: Record<string, number> = {};
+    TYPES.forEach((t) => {
+      m[t.fullName] = Math.max(...shown.map((r) => r.productsByType[t.fullName] ?? 0), 0);
+    });
+    return m;
+  }, [shown]);
+
+  const openFunder = (funder: string) =>
+    router.push(`/insights?funders=${toUrlSlug(funder)}`);
+
+  const toggleSort = (key: SortKey) => {
+    if (key === sortKey) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDir(key === "funder" ? "asc" : "desc");
+    }
+  };
+
+  const sortLabel =
+    sortKey === "funder"
+      ? "Funder"
+      : sortKey === "organizations"
+        ? "Organizations"
+        : getShortTypeName(sortKey);
+
+  const loading = organizations === null || memberStates === null;
+
+  const sortIndicator = (column: SortKey) =>
+    sortKey === column ? (
+      sortDir === "asc" ? (
+        <ChevronUp className="h-3 w-3" aria-hidden="true" />
+      ) : (
+        <ChevronDown className="h-3 w-3" aria-hidden="true" />
+      )
+    ) : null;
+
+  const ariaSort = (column: SortKey) =>
+    sortKey === column
+      ? sortDir === "asc"
+        ? ("ascending" as const)
+        : ("descending" as const)
+      : ("none" as const);
+
+  const th =
+    "px-3 py-2 text-xs font-semibold text-slate-500 dark:text-slate-400";
+  const sortBtn =
+    "inline-flex items-center gap-1 hover:text-slate-800 dark:hover:text-slate-200";
 
   return (
     <section id="funders" className="pb-12">
       <h2 className="mb-4 text-base font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
         Funders
       </h2>
+
       <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -118,116 +210,212 @@ export default function FundersTable({
             </button>
           )}
         </div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <Select value={sortKey} onValueChange={(v) => setSortKey(v as SortKey)}>
-            <SelectTrigger
-              aria-label="Sort funders"
-              className="h-9 w-full border-slate-200 bg-white text-sm dark:border-slate-700 dark:bg-slate-900 sm:w-[200px]"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SORT_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={includeUN}
-              onClick={() => setIncludeUN((v) => !v)}
-              className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:outline-none ${
-                includeUN
-                  ? "border-[var(--brand-border)] bg-[var(--brand-bg-lighter)] text-slate-800 dark:border-[var(--brand-border)] dark:bg-slate-800 dark:text-slate-200"
-                  : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className={`h-4 w-7 rounded-full transition-colors ${includeUN ? "bg-[var(--brand-primary)]" : "bg-slate-300 dark:bg-slate-600"}`}
-              >
-                <span
-                  className={`block h-4 w-4 rounded-full bg-white shadow transition-transform ${includeUN ? "translate-x-3" : "translate-x-0"}`}
-                />
-              </span>
-              <span className="whitespace-nowrap">Include UN entities</span>
-            </button>
-          </div>
-        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={includeUN}
+          onClick={() => setIncludeUN((v) => !v)}
+          className={`flex items-center gap-2 self-start rounded-full border px-3 py-1.5 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:outline-none ${
+            includeUN
+              ? "border-[var(--brand-border)] bg-[var(--brand-bg-lighter)] text-slate-800 dark:border-[var(--brand-border)] dark:bg-slate-800 dark:text-slate-200"
+              : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`h-4 w-7 rounded-full transition-colors ${includeUN ? "bg-[var(--brand-primary)]" : "bg-slate-300 dark:bg-slate-600"}`}
+          >
+            <span
+              className={`block h-4 w-4 rounded-full bg-white shadow transition-transform ${includeUN ? "translate-x-3" : "translate-x-0"}`}
+            />
+          </span>
+          <span className="whitespace-nowrap">Include UN entities</span>
+        </button>
       </div>
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-        <table className="w-full min-w-[640px] border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-slate-200 dark:border-slate-700">
-              <th className={`${th} text-left`}>Funder</th>
-              <th className={`${th} text-left`}>Type</th>
-              <th className={`${th} text-right`}>Organizations</th>
-              <th className={`${th} text-right`}>Products</th>
-              <th className={`${th} text-right`}>Est. data funding</th>
-              <th className={`${th} text-left`}>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {organizations === null || memberStates === null
-              ? Array.from({ length: 5 }).map((_, i) => (
+
+      <TooltipProvider delayDuration={100}>
+        <div
+          className="overflow-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
+          style={maxHeight ? { maxHeight } : undefined}
+        >
+          <table className="w-full min-w-[1000px] table-fixed border-collapse text-sm">
+            <colgroup>
+              <col className="w-[240px]" />
+              <col className="w-[180px]" />
+              {TYPES.map((t) => (
+                <col key={t.key} />
+              ))}
+              <col className="w-[56px]" />
+            </colgroup>
+            <thead className="sticky top-0 z-10 bg-white shadow-[0_1px_0_0_#e2e8f0] dark:bg-slate-900 dark:shadow-[0_1px_0_0_#334155]">
+              <tr>
+                <th rowSpan={2} aria-sort={ariaSort("funder")} className={`${th} text-left align-bottom`}>
+                  <button type="button" onClick={() => toggleSort("funder")} className={sortBtn}>
+                    Funder {sortIndicator("funder")}
+                  </button>
+                </th>
+                <th rowSpan={2} aria-sort={ariaSort("organizations")} className={`${th} text-left align-bottom`}>
+                  <button type="button" onClick={() => toggleSort("organizations")} className={sortBtn}>
+                    Organizations {sortIndicator("organizations")}
+                  </button>
+                </th>
+                <th colSpan={TYPES.length} className={`${th} border-b border-slate-100 text-center dark:border-slate-800`}>
+                  Data products
+                </th>
+                <th rowSpan={2} className={th}>
+                  <span className="sr-only">Open funder profile</span>
+                </th>
+              </tr>
+              <tr className="border-b border-slate-200 dark:border-slate-700">
+                {TYPES.map((t) => (
+                  <th key={t.key} aria-sort={ariaSort(t.fullName)} className={`${th} text-center align-bottom`}>
+                    <button
+                      type="button"
+                      title={t.fullName}
+                      onClick={() => toggleSort(t.fullName)}
+                      className={sortBtn}
+                    >
+                      {t.shortName} {sortIndicator(t.fullName)}
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                Array.from({ length: 5 }).map((_, i) => (
                   <tr key={i} className="border-b border-slate-100 dark:border-slate-800">
-                    <td colSpan={6} className="px-4 py-3">
-                      <div className="h-4 w-full animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
+                    <td colSpan={3 + TYPES.length} className="px-3 py-3">
+                      <div className="h-5 w-full animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
                     </td>
                   </tr>
                 ))
-              : visible.length === 0
-                ? (
-                    <tr>
-                      <td colSpan={6} className="px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
-                        No funders match &quot;{query.trim()}&quot;.
-                      </td>
-                    </tr>
-                  )
-                : visible.map((row) => {
-                  const ph = getFunderPlaceholderFields(row.funder);
-                  return (
-                    <tr
-                      key={row.funder}
-                      role="link"
-                      tabIndex={0}
-                      onClick={() => open(row.funder)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          open(row.funder);
-                        }
-                      }}
-                      className="cursor-pointer border-b border-slate-100 transition-colors last:border-b-0 hover:bg-[var(--brand-bg-lighter)] focus-visible:bg-[var(--brand-bg-lighter)] focus-visible:outline-none dark:border-slate-800 dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800"
-                    >
-                      <td className="px-4 py-2.5 font-bold text-slate-900 dark:text-white">
-                        {row.funder}
-                      </td>
-                      <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">
-                        {ph.type}
-                      </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums text-slate-700 dark:text-slate-300">
-                        {row.organizations}
-                      </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums text-slate-700 dark:text-slate-300">
-                        {row.products}
-                      </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums text-slate-700 dark:text-slate-300">
-                        {ph.estDataFunding}
-                      </td>
-                      <td className="px-4 py-2.5 text-xs text-slate-400 dark:text-slate-500">
-                        {ph.status}
-                      </td>
-                    </tr>
-                  );
-                })}
-          </tbody>
-        </table>
-      </div>
+              ) : shown.length === 0 ? (
+                <tr>
+                  <td colSpan={3 + TYPES.length} className="px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+                    No funders match &quot;{query.trim()}&quot;.
+                  </td>
+                </tr>
+              ) : (
+                shown.map((row) => (
+                  <tr
+                    key={row.funder}
+                    role="link"
+                    tabIndex={0}
+                    aria-label={`Open ${row.funder} profile`}
+                    onClick={() => openFunder(row.funder)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        openFunder(row.funder);
+                      }
+                    }}
+                    className="cursor-pointer border-b border-slate-100 transition-colors last:border-b-0 hover:bg-[var(--brand-bg-lighter)] focus-visible:bg-[var(--brand-bg-lighter)] focus-visible:outline-none dark:border-slate-800 dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800"
+                  >
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-2.5">
+                        <FunderFlag name={row.funder} />
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900 dark:text-white">
+                            {row.funder}
+                          </div>
+                          {row.isGovernment && (
+                            <div className="text-xs text-slate-400 dark:text-slate-500">
+                              Government
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <span className="w-8 shrink-0 text-right tabular-nums text-slate-700 dark:text-slate-300">
+                          {row.organizations}
+                        </span>
+                        <div className="h-1.5 w-full min-w-[60px] rounded-full bg-slate-100 dark:bg-slate-800">
+                          <div
+                            className="h-1.5 rounded-full bg-slate-700 dark:bg-slate-300"
+                            style={{
+                              width: `${maxOrgs ? (row.organizations / maxOrgs) * 100 : 0}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </td>
+                    {TYPES.map((t) => {
+                      const value = row.productsByType[t.fullName] ?? 0;
+                      const level = shadeLevel(value, maxByType[t.fullName]);
+                      return (
+                        <td key={t.key} className="p-1">
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <div
+                                className="h-8 w-full min-w-[56px] rounded"
+                                style={{ backgroundColor: shadeColor(level) }}
+                                aria-label={`${row.funder}, ${t.shortName}: ${value} ${value === 1 ? "product" : "products"}`}
+                              />
+                            </TooltipTrigger>
+                            <TooltipContent side="top" className="text-xs">
+                              {row.funder} · {t.shortName}: {value}{" "}
+                              {value === 1 ? "product" : "products"}
+                            </TooltipContent>
+                          </Tooltip>
+                        </td>
+                      );
+                    })}
+                    <td className="px-3 py-2 text-right">
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"
+                      >
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </TooltipProvider>
+
+      {!loading && (
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+              <span className="flex items-center gap-1.5">
+              <span>More</span>
+              {[4, 3, 2, 1, 0].map((level) => (
+                <span
+                  key={level}
+                  aria-hidden="true"
+                  className="inline-block h-3 w-3 rounded-sm"
+                  style={{ backgroundColor: shadeColor(level) }}
+                />
+              ))}
+              <span>Fewer</span>
+              </span>
+              <span>
+                Darker means the funder supports more products of that type than
+                other funders do.
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {limit && rows.length > limit ? `Top ${limit} of ${rows.length}` : `All ${rows.length}`}{" "}
+              funders, sorted by {sortLabel}. Select a heading to change the sort.
+            </p>
+          </div>
+          {limit && rows.length > limit && (
+            <Link
+              href="/funders"
+              className="text-sm font-medium hover:underline"
+              style={{ color: "var(--brand-primary)" }}
+            >
+              Show all funders →
+            </Link>
+          )}
+        </div>
+      )}
     </section>
   );
 }
