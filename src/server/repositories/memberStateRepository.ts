@@ -58,6 +58,7 @@ const MEMBER_STATES: string[] = [
   "Cuba",
   "Cyprus",
   "Czechia",
+  "Czech Republic", // funder spelling in our data
   "Democratic People's Republic of Korea",
   "Democratic Republic of the Congo",
   "Denmark",
@@ -135,6 +136,7 @@ const MEMBER_STATES: string[] = [
   "Nauru",
   "Nepal",
   "Netherlands (Kingdom of the)",
+  "Netherlands", // funder spelling in our data
   "New Zealand",
   "Nicaragua",
   "Niger",
@@ -153,9 +155,11 @@ const MEMBER_STATES: string[] = [
   "Portugal",
   "Qatar",
   "Republic of Korea",
+  "South Korea", // funder spelling in our data
   "Republic of Moldova",
   "Romania",
   "Russian Federation",
+  "Russia", // funder spelling in our data
   "Rwanda",
   "Saint Kitts and Nevis",
   "Saint Lucia",
