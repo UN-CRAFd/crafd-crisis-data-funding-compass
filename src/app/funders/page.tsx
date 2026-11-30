@@ -1,24 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import PageHeader from "@/components/PageHeader";
+import SiteFooter from "@/components/SiteFooter";
 
 export default function FundersPage() {
-  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/last-updated")
-      .then((r) => r.json())
-      .then((d) => {
-        if (!cancelled) setLastUpdated(d?.lastUpdated ?? null);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
       <PageHeader />
@@ -34,14 +19,7 @@ export default function FundersPage() {
         </section>
       </div>
 
-      <footer className="border-t border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-        <div className="mx-auto max-w-[82rem] px-4 py-5 sm:px-6 lg:px-8">
-          <p className="text-center text-xs text-slate-500 dark:text-slate-500">
-            Compiled from public sources · Shows who supports whom, not how
-            much · Last updated {lastUpdated ?? "—"}
-          </p>
-        </div>
-      </footer>
+<SiteFooter />
     </div>
   );
 }

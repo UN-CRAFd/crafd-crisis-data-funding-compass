@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import PageHeader from "@/components/PageHeader";
+import SiteFooter from "@/components/SiteFooter";
 import { Card, CardContent } from "@/components/ui/card";
 import labels from "@/config/labels.json";
 import {
@@ -1360,32 +1361,9 @@ psql -U postgres < 004_junction_tables.sql`}
       </div>
 
       {/* Footer */}
-      <footer className="mt-8 border-t border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900 sm:mt-16">
-        <div className="mx-auto max-w-[82rem] px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-          <div className="flex flex-col items-center justify-center gap-2 sm:flex-row sm:justify-between sm:gap-0">
-            <div className="flex-1 text-center">
-              <p className="text-xs text-slate-600 sm:text-sm">
-                {labels.footer.dataGatheredBy}{" "}
-                <a
-                  href="https://crafd.io"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-medium hover:underline"
-                  style={{ color: "var(--brand-primary)" }}
-                >
-                  {labels.footer.organization}
-                </a>
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                {labels.footer.copyright.replace(
-                  "{year}",
-                  new Date().getFullYear().toString(),
-                )}
-              </p>
-            </div>
-          </div>
-        </div>
-      </footer>
+<div className="mt-8 sm:mt-16">
+        <SiteFooter />
+      </div>
     </div>
   );
 }

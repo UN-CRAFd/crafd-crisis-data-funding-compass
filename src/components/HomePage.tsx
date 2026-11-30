@@ -10,6 +10,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import PageHeader from "@/components/PageHeader";
+import SiteFooter from "@/components/SiteFooter";
 import FundersTable from "@/components/FundersTable";
 import { useGeneralContributions } from "@/contexts/GeneralContributionsContext";
 import { processDashboardData, setGeneralContributionsEnabled } from "@/lib/data";
@@ -163,7 +164,6 @@ export default function HomePage() {
 
   const [stats, setStats] = useState<ComputedStats | null>(null);
   const [organizations, setOrganizations] = useState<OrganizationWithProjects[] | null>(null);
-  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const loading = stats === null;
 
   // Keep the module-level general-contributions flag in sync with the context
@@ -193,16 +193,6 @@ export default function HomePage() {
 
     return () => { cancelled = true; };
   }, [showGeneralContributions]);
-
-  // Footer timestamp loads independently so it never delays the boxes
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/last-updated")
-      .then((r) => r.json())
-      .then((d) => { if (!cancelled) setLastUpdated(d?.lastUpdated ?? null); })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
 
   // "Browse by theme" type cards
   const maxProductCount = useMemo(
@@ -422,15 +412,7 @@ export default function HomePage() {
       </div>
 
       {/* ── Footer ── */}
-      <footer className="border-t border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-        <div className="mx-auto max-w-[82rem] px-4 py-5 sm:px-6 lg:px-8">
-          <p className="text-center text-xs text-slate-500 dark:text-slate-500">
-            Compiled from public sources · Shows who supports whom, not how
-            much · Last updated{" "}
-            {lastUpdated ?? "—"}
-          </p>
-        </div>
-      </footer>
+<SiteFooter />
     </div>
   );
 }

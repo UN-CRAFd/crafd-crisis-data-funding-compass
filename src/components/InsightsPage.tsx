@@ -10,6 +10,7 @@ import React, {
 import { useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import PageHeader from "@/components/PageHeader";
+import SiteFooter from "@/components/SiteFooter";
 import { Button } from "@/components/ui/button";
 import {
   Network,
@@ -111,7 +112,6 @@ export default function InsightsPage() {
   const [orgAgenciesMap, setOrgAgenciesMap] = useState<
     Record<string, Record<string, string[]>>
   >({});
-  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   // ui state
@@ -155,12 +155,6 @@ export default function InsightsPage() {
       .then((r) => r.json())
       .then((data) => {
         if (data?.orgAgenciesMap) setOrgAgenciesMap(data.orgAgenciesMap);
-      })
-      .catch(() => {});
-    fetch("/api/last-updated")
-      .then((r) => r.json())
-      .then((d) => {
-        if (d?.lastUpdated) setLastUpdated(d.lastUpdated);
       })
       .catch(() => {});
   }, []);
@@ -1717,14 +1711,9 @@ export default function InsightsPage() {
       </div>
 
       {/* Footer */}
-      <footer className="mt-8 border-t border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900 sm:mt-16">
-        <div className="mx-auto max-w-[82rem] px-4 py-4 sm:px-6 lg:px-8">
-          <p className="text-center text-xs text-slate-500">
-            Compiled from public sources · Shows who supports whom, not how much
-            {lastUpdated && ` · Last updated ${lastUpdated}`}
-          </p>
-        </div>
-      </footer>
+<div className="mt-8 sm:mt-16">
+        <SiteFooter />
+      </div>
     </div>
   );
 }
