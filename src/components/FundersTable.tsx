@@ -156,7 +156,7 @@ export default function FundersTable({
   }, [shown]);
 
   const openFunder = (funder: string) =>
-    router.push(`/insights?funders=${toUrlSlug(funder)}`);
+    router.push(`/funders/${toUrlSlug(funder)}`);
 
   const toggleSort = (key: SortKey) => {
     if (key === sortKey) {

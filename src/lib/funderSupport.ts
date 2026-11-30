@@ -108,3 +108,84 @@ export function summarizeAllFunders(
     }))
     .filter((r) => r.organizations > 0);
 }
+
+// ---------------------------------------------------------------------------
+// Per-funder organization list (funder profile page)
+// ---------------------------------------------------------------------------
+
+export interface SupportedOrganization {
+  id: string;
+  name: string;
+  type: string;
+  /** Products counted for this funder at this organization (same rule as the headline counts). */
+  products: ProjectData[];
+  /** "named": funder is on the org or any of its products (rules 1-2). "core": counts only through rule 3. */
+  basis: "named" | "core";
+  /** All funders named on the org or its products (rules 1-2 only, never the Core rule). */
+  namedFunders: string[];
+}
+
+function namedFundersOf(org: OrganizationWithProjects): string[] {
+  const set = new Set<string>(org.donorCountries ?? []);
+  org.projects.forEach((p) =>
+    (p.donorCountries ?? []).forEach((f) => set.add(f)),
+  );
+  return Array.from(set);
+}
+
+/** Organizations a funder supports under the shared rule (UN entities dropped when includeUN is false). */
+export function getSupportedOrganizations(
+  organizations: OrganizationWithProjects[],
+  funder: string,
+  memberStates: ReadonlySet<string>,
+  includeUN: boolean,
+): SupportedOrganization[] {
+  const result: SupportedOrganization[] = [];
+  organizations.forEach((org) => {
+    if (!includeUN && isUnEntity(org)) return;
+    const products = getSupportedProducts(org, funder, memberStates);
+    if (!products) return;
+    const namedFunders = namedFundersOf(org);
+    result.push({
+      id: org.id,
+      name: org.organizationName,
+      type: org.type,
+      products,
+      basis: namedFunders.includes(funder) ? "named" : "core",
+      namedFunders,
+    });
+  });
+  return result;
+}
+
+/** Average number of named funders per supported organization (null when there are none). */
+export function avgFundersPerOrg(orgs: SupportedOrganization[]): number | null {
+  if (orgs.length === 0) return null;
+  return orgs.reduce((sum, o) => sum + o.namedFunders.length, 0) / orgs.length;
+}
+
+/** Organizations where this funder is the only named funder. */
+export function onlyFunderOrgs(
+  orgs: SupportedOrganization[],
+  funder: string,
+): SupportedOrganization[] {
+  return orgs.filter(
+    (o) => o.namedFunders.length === 1 && o.namedFunders[0] === funder,
+  );
+}
+
+/** Other funders named on the supported organizations, with the number of organizations shared, most shared first. */
+export function coFunders(
+  orgs: SupportedOrganization[],
+  funder: string,
+): Array<{ funder: string; shared: number }> {
+  const counts = new Map<string, number>();
+  orgs.forEach((o) =>
+    o.namedFunders.forEach((f) => {
+      if (f !== funder) counts.set(f, (counts.get(f) ?? 0) + 1);
+    }),
+  );
+  return Array.from(counts, ([f, shared]) => ({ funder: f, shared })).sort(
+    (a, b) => b.shared - a.shared || a.funder.localeCompare(b.funder),
+  );
+}
