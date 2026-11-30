@@ -1,204 +1,109 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
-import { ArrowRight, Info } from "lucide-react";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import SiteFooter from "@/components/SiteFooter";
 import FundersTable from "@/components/FundersTable";
 import { useGeneralContributions } from "@/contexts/GeneralContributionsContext";
-import { processDashboardData, setGeneralContributionsEnabled } from "@/lib/data";
-import labels from "@/config/labels.json";
-import { INVESTMENT_TYPE_DESCRIPTIONS } from "@/config/investmentDescriptions";
-import type { OrganizationWithProjects, ProjectData } from "@/types/airtable";
+import {
+  getAllMemberStates,
+  processDashboardData,
+  setGeneralContributionsEnabled,
+} from "@/lib/data";
+import { summarizeAllFunders } from "@/lib/funderSupport";
+import type { OrganizationWithProjects } from "@/types/airtable";
 
-// ─────────────────────────────────────────────────────────
-// Types
-// ─────────────────────────────────────────────────────────
+const KEY_FIGURES_LINKS = {
+  funders: "/funders",
+  organizations: "/organizations",
+  products: "/organizations",
+} as const;
 
-interface ComputedStats {
-  totalFunders: number;
-  totalOrgs: number;
-  totalProducts: number;
-  singleFunderProducts: number;
-  fivePlusFunderProducts: number;
-  singleFunderOrgs: number;
-  fivePlusFunderOrgs: number;
-  topFunder: string | null;
-  wellKnownProduct: { name: string; funderCount: number } | null;
-  typeStats: Array<{
-    key: string;
-    typeName: string;
-    productCount: number;
-    funderCount: number;
-  }>;
-  lastUpdated: string | null;
-}
-
-// ─────────────────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────────────────
-
-function computeStats(
-  allOrganizations: OrganizationWithProjects[],
-  apiStats: { donorCountries: number; dataProviders: number; dataProjects: number } | null,
-  apiProjectTypes: Array<{ name: string; count: number }> | null,
-  lastUpdated: string | null,
-): ComputedStats {
-  // Deduplicate products across orgs using the same key the server uses
-  const projectMap = new Map<string, ProjectData>();
-  allOrganizations.forEach((o) =>
-    o.projects.forEach((p) => {
-      const key = `${p.id}-${p.projectName}`;
-      if (!projectMap.has(key)) projectMap.set(key, p);
-    }),
-  );
-  const allProjects = Array.from(projectMap.values());
-
-  // Use authoritative server stats for the headline numbers
-  const totalFunders = apiStats?.donorCountries ?? allOrganizations.reduce((s, o) => {
-    o.donorCountries?.forEach((d) => s.add(d));
-    return s;
-  }, new Set<string>()).size;
-  const totalOrgs = apiStats?.dataProviders ?? allOrganizations.length;
-  const totalProducts = apiStats?.dataProjects ?? allProjects.length;
-
-  // Single / 5+ funder products
-  const singleFunderProducts = allProjects.filter(
-    (p) => (p.donorCountries?.length ?? 0) === 1,
-  ).length;
-  const fivePlusFunderProducts = allProjects.filter(
-    (p) => (p.donorCountries?.length ?? 0) >= 5,
-  ).length;
-
-  // Single funder orgs
-  const singleFunderOrgs = allOrganizations.filter(
-    (o) => (o.donorCountries?.length ?? 0) === 1,
-  ).length;
-
-  // Five or more funder orgs
-  const fivePlusFunderOrgs = allOrganizations.filter(
-    (o) => (o.donorCountries?.length ?? 0) >= 5,
-  ).length;
-
-  // Top funder (most products funded)
-  const funderProductCount = new Map<string, number>();
-  allProjects.forEach((p) => {
-    p.donorCountries?.forEach((d) => {
-      funderProductCount.set(d, (funderProductCount.get(d) ?? 0) + 1);
-    });
-  });
-  const topFunder =
-    Array.from(funderProductCount.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ??
-    null;
-
-  // Well-known product (most funders)
-  const wellKnown = [...allProjects].sort(
-    (a, b) => (b.donorCountries?.length ?? 0) - (a.donorCountries?.length ?? 0),
-  )[0];
-  const wellKnownProduct = wellKnown
-    ? { name: wellKnown.projectName, funderCount: wellKnown.donorCountries?.length ?? 0 }
-    : null;
-
-  // Type stats (one card per investment type)
-  // Product counts come from the API (server-computed, avoids client-side name-match issues).
-  // Funder counts use org-level donors for orgs that have at least one project of the type.
-  const apiTypeCountMap = new Map(
-    (apiProjectTypes ?? []).map((pt) => [pt.name.toLowerCase().trim(), pt.count]),
-  );
-  const typeStats = Object.entries(labels.investmentTypes).map(
-    ([key, typeName]) => {
-      const normalized = typeName.toLowerCase().trim();
-      // Exact match first, then substring fallback (same flexibility as server filter)
-      const productCount =
-        apiTypeCountMap.get(normalized) ??
-        [...apiTypeCountMap.entries()].find(
-          ([k]) => k.includes(normalized) || normalized.includes(k),
-        )?.[1] ??
-        0;
-      // Org-level funders for orgs that contain at least one project of this type
-      const fundersSet = new Set<string>();
-      allOrganizations.forEach((org) => {
-        const hasType = org.projects.some((p) =>
-          p.investmentTypes?.some(
-            (t) =>
-              t.toLowerCase().trim() === normalized ||
-              t.toLowerCase().includes(normalized) ||
-              normalized.includes(t.toLowerCase().trim()),
-          ),
-        );
-        if (hasType) (org.donorCountries ?? []).forEach((d) => fundersSet.add(d));
-      });
-      return { key, typeName, productCount, funderCount: fundersSet.size };
-    },
-  );
-
-  return {
-    totalFunders,
-    totalOrgs,
-    totalProducts,
-    singleFunderProducts,
-    fivePlusFunderProducts,
-    singleFunderOrgs,
-    fivePlusFunderOrgs,
-    topFunder,
-    wellKnownProduct,
-    typeStats,
-    lastUpdated,
-  };
-}
-
-// ─────────────────────────────────────────────────────────
-// Main component
-// ─────────────────────────────────────────────────────────
+// "Explore" links, same destinations as the former question cards.
+// The "kinds of data work" card used to scroll to the Browse by type section, which is gone;
+// it now opens the Organizations page.
+const EXPLORE_LINKS = [
+  { title: "What does a funder support?", href: "/insights" },
+  { title: "Where do funders overlap?", href: "/insights" },
+  { title: "What kinds of data work get funded?", href: "/organizations" },
+] as const;
 
 export default function HomePage() {
   const { showGeneralContributions } = useGeneralContributions();
-  const router = useRouter();
 
-  const [stats, setStats] = useState<ComputedStats | null>(null);
   const [organizations, setOrganizations] = useState<OrganizationWithProjects[] | null>(null);
-  const loading = stats === null;
+  const [memberStates, setMemberStates] = useState<Set<string> | null>(null);
 
   // Keep the module-level general-contributions flag in sync with the context
-  // (previously done by the repository section, which no longer lives on Home)
   useEffect(() => {
     setGeneralContributionsEnabled(showGeneralContributions);
   }, [showGeneralContributions]);
 
-  // Fetch unfiltered dashboard data for homepage stats
+  // Fetch unfiltered dashboard data
   useEffect(() => {
     let cancelled = false;
-
     processDashboardData({})
       .then((data) => {
         if (cancelled) return;
         if (data?.allOrganizations) {
           setOrganizations(data.allOrganizations as OrganizationWithProjects[]);
-          setStats(computeStats(
-            data.allOrganizations as OrganizationWithProjects[],
-            data.stats ?? null,
-            Array.isArray(data.projectTypes) ? data.projectTypes : null,
-            null,
-          ));
         }
       })
       .catch(() => {});
-
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [showGeneralContributions]);
 
-  // "Browse by theme" type cards
-  const maxProductCount = useMemo(
-    () => Math.max(...(stats?.typeStats.map((t) => t.productCount) ?? [1]), 1),
-    [stats],
-  );
+  useEffect(() => {
+    let cancelled = false;
+    getAllMemberStates().then((states) => {
+      if (!cancelled) setMemberStates(new Set(states));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Key figures always count UN entities
+  const figures = useMemo(() => {
+    if (!organizations || !memberStates) return null;
+    const products = new Set<string>();
+    organizations.forEach((org) =>
+      org.projects.forEach((p) => products.add(`${p.id}-${p.projectName}`)),
+    );
+    return {
+      funders: summarizeAllFunders(organizations, memberStates, true).length,
+      organizations: organizations.length,
+      products: products.size,
+    };
+  }, [organizations, memberStates]);
+
+  const keyFigures = [
+    {
+      key: "funders",
+      eyebrow: "Who provides funding",
+      word: "Funders",
+      value: figures?.funders,
+      href: KEY_FIGURES_LINKS.funders,
+    },
+    {
+      key: "organizations",
+      eyebrow: "Who receives funding",
+      word: "Organizations",
+      value: figures?.organizations,
+      href: KEY_FIGURES_LINKS.organizations,
+    },
+    {
+      key: "products",
+      eyebrow: "What funding is used for",
+      word: "Data products",
+      value: figures?.products,
+      href: KEY_FIGURES_LINKS.products,
+    },
+  ] as const;
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
@@ -227,192 +132,67 @@ export default function HomePage() {
           <h2 className="mb-4 text-base font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
             At a glance
           </h2>
-          {(
-            <>
-              {/* Key figures */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                {(
-                  [
-                    { count: stats?.totalFunders, label: "funders" },
-                    { count: stats?.totalOrgs, label: "organizations" },
-                    { count: stats?.totalProducts, label: "data products" },
-                  ] as const
-                ).map(({ count, label }) => (
-                  <div
-                    key={label}
-                    className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900"
-                  >
-                    <div className="flex h-9 items-center sm:h-10">
-                      {count === undefined ? (
-                        <div
-                          aria-hidden="true"
-                          className="h-7 w-20 animate-pulse rounded bg-slate-200 dark:bg-slate-700 sm:h-8"
-                        />
-                      ) : (
-                        <span
-                          className="text-3xl leading-none font-bold sm:text-4xl"
-                          style={{ color: "var(--brand-primary)" }}
-                        >
-                          {count}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                      {label}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </section>
-
-        {/* ── 3. Question cards ── */}
-        <section className="pb-12">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {(
-              [
-                {
-                  title: "What does a funder support?",
-                  body: "See a funder's profile: the organizations it supports, its portfolio and who funds alongside it.",
-                  action: () => router.push("/insights"),
-                },
-                {
-                  title: "Where do funders overlap?",
-                  body: "Compare funders side by side and see which organizations they share.",
-                  action: () => router.push("/insights"),
-                },
-                {
-                  title: "What kinds of data work get funded?",
-                  body: "Browse organizations and products by type of data work.",
-                  action: () =>
-                    document
-                      .getElementById("browse-by-type")
-                      ?.scrollIntoView({ behavior: "smooth" }),
-                },
-              ] as const
-            ).map(({ title, body, action }) => (
-              <button
-                key={title}
-                onClick={action}
-                className="group flex flex-col rounded-xl border border-slate-200 bg-white px-4 py-3 text-left transition-all duration-200 hover:border-[var(--brand-border)] hover:bg-[var(--brand-primary-light)] hover:shadow-md dark:border-slate-700 dark:bg-slate-900 dark:hover:border-[var(--brand-border)] dark:hover:bg-[var(--brand-primary-light)]"
+          <div className="grid grid-cols-1 divide-y divide-slate-200 border-y border-slate-200 dark:divide-slate-700 dark:border-slate-700 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            {keyFigures.map(({ key, eyebrow, word, value, href }) => (
+              <Link
+                key={key}
+                href={href}
+                className="group flex items-center justify-between gap-4 px-4 py-5 transition-colors hover:bg-white dark:hover:bg-slate-900 sm:px-6"
               >
-                <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-semibold text-slate-900 transition-colors duration-200 dark:text-white dark:group-hover:text-slate-900">
-                    {title}
-                  </span>
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[var(--brand-primary)] transition-all duration-200 group-hover:translate-x-0.5 group-hover:text-slate-900" />
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    {eyebrow}
+                  </p>
+                  <div className="mt-1 flex items-baseline gap-2">
+                    {value === undefined ? (
+                      <span
+                        aria-hidden="true"
+                        className="inline-block h-8 w-16 animate-pulse self-center rounded bg-slate-200 dark:bg-slate-700"
+                      />
+                    ) : (
+                      <span
+                        className="text-3xl leading-none font-bold sm:text-4xl"
+                        style={{ color: "var(--brand-primary)" }}
+                      >
+                        {value}
+                      </span>
+                    )}
+                    <span className="text-sm text-slate-600 dark:text-slate-400">
+                      {word}
+                    </span>
+                  </div>
                 </div>
-                <p className="mt-1 text-xs leading-relaxed text-slate-500 transition-colors duration-200 group-hover:text-slate-800 dark:text-slate-400 dark:group-hover:text-slate-800">
-                  {body}
-                </p>
-              </button>
+                <ChevronRight className="h-5 w-5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-700 dark:group-hover:text-slate-200" />
+              </Link>
             ))}
           </div>
         </section>
-
-        {/* ── 4. Browse by type ── */}
-        {(loading || (stats && stats.typeStats.length > 0)) && (
-          <section id="browse-by-type" className="pb-12">
-            <div className="mb-1 flex items-baseline gap-3">
-              <h2 className="text-base font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Browse by type
-              </h2>
-              <span className="text-xs text-slate-400 dark:text-slate-600">
-                Proposed taxonomy, to be confirmed
-              </span>
-            </div>
-            <TooltipProvider>
-              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {loading &&
-                  Object.entries(labels.investmentTypes).map(([key, typeName]) => (
-                    <div
-                      key={key}
-                      aria-hidden="true"
-                      className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900"
-                    >
-                      <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                        {typeName}
-                      </span>
-                      <div className="mt-0.5 flex h-4 items-center">
-                        <div className="h-3 w-24 animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
-                      </div>
-                      <div className="mt-3 h-1 w-full rounded-full bg-slate-100 dark:bg-slate-800" />
-                    </div>
-                  ))}
-                {stats?.typeStats
-                  .slice()
-                  .sort((a, b) => b.productCount - a.productCount)
-                  .map(({ key, typeName, productCount, funderCount }) => {
-                    const barWidth = Math.round(
-                      (productCount / maxProductCount) * 100,
-                    );
-                    const description = INVESTMENT_TYPE_DESCRIPTIONS[typeName];
-                    return (
-                      <button
-                        key={key}
-                        onClick={() =>
-                          router.push(
-                            `/organizations?type=${encodeURIComponent(typeName)}`,
-                          )
-                        }
-                        className="group flex flex-col rounded-xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-[var(--brand-primary)] hover:shadow-sm dark:border-slate-700 dark:bg-slate-900"
-                      >
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                            {typeName}
-                          </span>
-                          {description && (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <span
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="cursor-default"
-                                >
-                                  <Info className="h-3 w-3 shrink-0 text-slate-400" />
-                                </span>
-                              </TooltipTrigger>
-                              <TooltipContent side="top" className="max-w-xs text-xs">
-                                {description}
-                              </TooltipContent>
-                            </Tooltip>
-                          )}
-                        </div>
-                        <span className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                          {productCount}{" "}
-                          {productCount === 1
-                            ? labels.product.singular
-                            : labels.product.plural}{" "}
-                          · {funderCount}{" "}
-                          {funderCount === 1 ? "funder" : "funders"}
-                        </span>
-                        {/* Bar */}
-                        <div className="mt-3 h-1 w-full rounded-full bg-slate-100 dark:bg-slate-800">
-                          <div
-                            className="h-1 rounded-full transition-all"
-                            style={{
-                              width: `${barWidth}%`,
-                              backgroundColor: "var(--brand-primary)",
-                              opacity: 0.6,
-                            }}
-                          />
-                        </div>
-                      </button>
-                    );
-                  })}
-              </div>
-            </TooltipProvider>
-          </section>
-        )}
       </div>
 
-      {/* ── 5. Funders ── */}
+      {/* ── 3. Funders ── */}
       <div className="mx-auto max-w-[82rem] px-4 sm:px-6 lg:px-8">
         <FundersTable organizations={organizations} />
+
+        {/* ── 4. Explore ── */}
+        <div className="flex flex-col gap-2 border-t border-slate-200 py-6 dark:border-slate-700 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6">
+          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            Explore
+          </span>
+          {EXPLORE_LINKS.map(({ title, href }) => (
+            <Link
+              key={title}
+              href={href}
+              className="text-sm font-medium hover:underline"
+              style={{ color: "var(--brand-primary)" }}
+            >
+              {title} →
+            </Link>
+          ))}
+        </div>
       </div>
 
       {/* ── Footer ── */}
-<SiteFooter />
+      <SiteFooter />
     </div>
   );
 }
