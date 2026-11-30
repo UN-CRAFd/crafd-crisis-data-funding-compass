@@ -23,6 +23,7 @@ const headerFont = Roboto({
 
 const NAV_ITEMS = [
   { label: "Home", href: "/" },
+  { label: "Funders", href: "/funders" },
   { label: "Organizations", href: "/organizations" },
   { label: "Insights", href: "/insights" },
   { label: "About", href: "/methodology" },
