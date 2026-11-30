@@ -65,6 +65,14 @@
     "standards": "Standards & Coordination",
     "learning": "Learning & Exchange"
   },
+  "investmentTypesShort": {
+    "data": "Data",
+    "infrastructure": "Platforms",
+    "analytics": "Analytics",
+    "human": "Human capital",
+    "standards": "Standards",
+    "learning": "Learning"
+  },
   "product": {
     "singular": "product",
     "plural": "products",
