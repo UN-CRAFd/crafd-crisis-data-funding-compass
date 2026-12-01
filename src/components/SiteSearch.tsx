@@ -2,22 +2,26 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Search } from "lucide-react";
+import { ArrowRight, Search } from "lucide-react";
 import OrgLogo from "@/components/OrgLogo";
 import { Input } from "@/components/ui/input";
 import { getAllMemberStates } from "@/lib/data";
 import { summarizeAllFunders } from "@/lib/funderSupport";
 import {
   buildSearchIndex,
+  interpretQuery,
   searchIndex,
+  type BestMatch,
   type SearchResult,
 } from "@/lib/siteSearch";
+import { getShortTypeName } from "@/lib/typeLabels";
 import { toUrlSlug } from "@/lib/urlShortcuts";
 import { getFunderType } from "@/config/funderTypes";
 import labels from "@/config/labels.json";
 import type { OrganizationWithProjects } from "@/types/airtable";
 
-const SUGGESTIONS = ["Germany", "Conflict Analytics", "Infrastructure & Platforms"];
+const SUGGESTIONS = ["What does the US fund?", "Who funds ACLED?", "UK vs Germany"];
+const PLACEHOLDER = "Search or ask, e.g. What does the US fund?";
 const TYPE_NAMES = Object.values(labels.investmentTypes);
 
 function hrefFor(r: SearchResult): string {
@@ -33,6 +37,24 @@ function hrefFor(r: SearchResult): string {
       return `/organizations?theme=${encodeURIComponent(r.name)}`;
   }
 }
+
+function bestMatchHref(m: BestMatch): string {
+  const t = m.target;
+  switch (t.kind) {
+    case "compare":
+      return `/insights?funders=${t.funders.map(toUrlSlug).join(",")}`;
+    case "funder":
+      return `/funders/${toUrlSlug(t.name)}`;
+    case "organization":
+      return `/organizations/${t.orgKey || toUrlSlug(t.name)}`;
+    case "type":
+      return `/organizations?type=${encodeURIComponent(t.name)}`;
+    case "theme":
+      return `/organizations?theme=${encodeURIComponent(t.name)}`;
+  }
+}
+
+type Option = { kind: "best"; match: BestMatch } | { kind: "result"; result: SearchResult };
 
 export default function SiteSearch({
   organizations,
@@ -63,14 +85,27 @@ export default function SiteSearch({
       name: s.funder,
       type: getFunderType(s.funder, memberStates),
     }));
-    return buildSearchIndex(organizations, funders, TYPE_NAMES);
+    const shortNames = Object.fromEntries(TYPE_NAMES.map((n) => [n, getShortTypeName(n)]));
+    return buildSearchIndex(organizations, funders, TYPE_NAMES, shortNames);
   }, [organizations, memberStates]);
 
   const groups = useMemo(
     () => (index ? searchIndex(index, query) : []),
     [index, query],
   );
-  const flat = useMemo(() => groups.flatMap((g) => g.results), [groups]);
+  const best = useMemo(
+    () => (index && query.trim().length >= 2 ? interpretQuery(index, query) : null),
+    [index, query],
+  );
+  // The best match (if any) is the first option and highlighted by default
+  const flat = useMemo<Option[]>(
+    () => [
+      ...(best ? [{ kind: "best" as const, match: best }] : []),
+      ...groups.flatMap((g) => g.results.map((result) => ({ kind: "result" as const, result }))),
+    ],
+    [best, groups],
+  );
+  const active = highlight >= 0 ? highlight : best ? 0 : -1;
   const showDropdown = open && query.trim().length >= 2;
 
   // Clicking outside closes the dropdown
@@ -87,22 +122,22 @@ export default function SiteSearch({
     router.push(q ? `/organizations?q=${encodeURIComponent(q)}` : "/organizations");
   };
 
-  const go = (r: SearchResult) => {
+  const go = (o: Option) => {
     setOpen(false);
-    router.push(hrefFor(r));
+    router.push(o.kind === "best" ? bestMatchHref(o.match) : hrefFor(o.result));
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setOpen(true);
-      if (flat.length > 0) setHighlight((h) => (h + 1) % flat.length);
+      if (flat.length > 0) setHighlight((active + 1) % flat.length);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      if (flat.length > 0) setHighlight((h) => (h <= 0 ? flat.length - 1 : h - 1));
+      if (flat.length > 0) setHighlight(active <= 0 ? flat.length - 1 : active - 1);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (showDropdown && highlight >= 0 && flat[highlight]) go(flat[highlight]);
+      if (showDropdown && active >= 0 && flat[active]) go(flat[active]);
       else searchAll();
     } else if (e.key === "Escape") {
       setOpen(false);
@@ -110,7 +145,7 @@ export default function SiteSearch({
     }
   };
 
-  let optionIndex = -1;
+  let optionIndex = best ? 0 : -1;
 
   return (
     <div ref={rootRef} className="relative mt-6 max-w-3xl">
@@ -123,7 +158,7 @@ export default function SiteSearch({
             role="combobox"
             aria-expanded={showDropdown}
             aria-controls="site-search-results"
-            aria-activedescendant={highlight >= 0 ? `site-search-option-${highlight}` : undefined}
+            aria-activedescendant={active >= 0 ? `site-search-option-${active}` : undefined}
             aria-label="Search funders, organizations, products or types"
             autoComplete="off"
             value={query}
@@ -134,7 +169,7 @@ export default function SiteSearch({
             }}
             onFocus={() => setOpen(true)}
             onKeyDown={onKeyDown}
-            placeholder="Search funders, organizations, products or types"
+            placeholder={PLACEHOLDER}
             className="h-12 w-full border-slate-200 bg-white pr-4 pl-12 text-base dark:border-slate-700 dark:bg-slate-900"
           />
         </div>
@@ -171,6 +206,31 @@ export default function SiteSearch({
           role="listbox"
           className="absolute z-30 mt-2 max-h-[28rem] w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900"
         >
+          {best && (
+            <div className="pb-1">
+              <div
+                id="site-search-option-0"
+                role="option"
+                aria-selected={active === 0}
+                onMouseEnter={() => setHighlight(0)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => go({ kind: "best", match: best })}
+                className={`flex cursor-pointer items-center gap-3 px-4 py-3 ${
+                  active === 0 ? "bg-slate-100 dark:bg-slate-800" : ""
+                }`}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">
+                    Best match
+                  </span>
+                  <span className="block truncate text-sm font-medium text-slate-900 dark:text-white">
+                    {best.label}
+                  </span>
+                </span>
+                <ArrowRight className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+              </div>
+            </div>
+          )}
           {flat.length === 0 ? (
             <p className="px-4 py-4 text-sm text-slate-500 dark:text-slate-400">
               {index
@@ -191,12 +251,12 @@ export default function SiteSearch({
                       key={`${r.kind}-${r.name}-${i}`}
                       id={`site-search-option-${i}`}
                       role="option"
-                      aria-selected={highlight === i}
+                      aria-selected={active === i}
                       onMouseEnter={() => setHighlight(i)}
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => go(r)}
+                      onClick={() => go({ kind: "result", result: r })}
                       className={`flex cursor-pointer items-center gap-3 px-4 py-2 ${
-                        highlight === i ? "bg-slate-100 dark:bg-slate-800" : ""
+                        active === i ? "bg-slate-100 dark:bg-slate-800" : ""
                       }`}
                     >
                       {r.kind === "organization" && (
