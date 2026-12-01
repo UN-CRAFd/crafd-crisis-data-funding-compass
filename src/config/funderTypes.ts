@@ -10,6 +10,7 @@ const NON_COUNTRY_FUNDER_TYPES: Record<string, string> = {
   Foundations: "Foundations",
   "CRAF'd": "Pooled fund",
   "Non-Governmental Organizations": "NGOs",
+  "International Red Cross and Red Crescent Movement": "Red Cross",
   "Private Firms": "Private sector",
   "Research / Think Tank": "Research",
 };
@@ -31,6 +32,7 @@ export const FUNDER_TYPES = [
   "Pooled fund",
   "Foundations",
   "NGOs",
+  "Red Cross",
   "Private sector",
   "Research",
 ] as const;
