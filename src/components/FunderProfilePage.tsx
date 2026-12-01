@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -71,6 +71,8 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
   const [agencies, setAgencies] = useState<string[]>([]);
   const [includeUN, setIncludeUN] = useState(() => searchParams.get("un") === "1");
   const [showAllAgencies, setShowAllAgencies] = useState(false);
+  const [onlyFilter, setOnlyFilter] = useState(false);
+  const orgsTableRef = useRef<HTMLElement>(null);
   const [showAllCoFunders, setShowAllCoFunders] = useState(false);
   const [compareSearch, setCompareSearch] = useState("");
   const [showNetwork, setShowNetwork] = useState(true);
@@ -167,6 +169,7 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
     if (!organizations || !memberStates || !funder) return null;
     const orgs = getSupportedOrganizations(organizations, funder, memberStates, includeUN);
     const summary = summarizeFunderSupport(organizations, funder, memberStates, includeUN);
+    const only = onlyFunderOrgs(orgs, funder);
     const orgTypeCounts = new Map<string, number>();
     orgs.forEach((o) => orgTypeCounts.set(o.type, (orgTypeCounts.get(o.type) ?? 0) + 1));
     return {
@@ -175,7 +178,8 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
         (a, b) => b.products.length - a.products.length || a.name.localeCompare(b.name),
       ),
       avg: avgFundersPerOrg(orgs),
-      onlyCount: onlyFunderOrgs(orgs, funder).length,
+      onlyCount: only.length,
+      onlyIds: new Set(only.map((o) => o.id)),
       coFunders: coFunders(orgs, funder),
       orgTypes: Array.from(orgTypeCounts, ([type, count]) => ({ type, count })).sort(
         (a, b) => b.count - a.count || a.type.localeCompare(b.type),
@@ -278,6 +282,7 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
       onClick={() => {
         const next = !includeUN;
         setIncludeUN(next);
+        setOnlyFilter(false);
         router.replace(next ? `${pathname}?un=1` : pathname, { scroll: false });
       }}
       className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:outline-none ${
@@ -298,8 +303,24 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
     </button>
   );
 
-  const stats: Array<{ value: string; label: string; sub?: string; highlight?: boolean }> = [
-    { value: String(totalOrgs), label: "organizations supported" },
+  const scrollToOrgs = () =>
+    orgsTableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  const stats: Array<{
+    value: string;
+    label: string;
+    sub?: string;
+    highlight?: boolean;
+    onClick?: () => void;
+  }> = [
+    {
+      value: String(totalOrgs),
+      label: "organizations supported",
+      onClick: () => {
+        setOnlyFilter(false);
+        scrollToOrgs();
+      },
+    },
     { value: String(totalProducts), label: "data products" },
     {
       value: profile.avg === null ? "—" : profile.avg.toFixed(1),
@@ -310,8 +331,19 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
       label: "where this is the only funder",
       sub: "Organizations with no other funder recorded",
       highlight: true,
+      onClick:
+        profile.onlyCount > 0
+          ? () => {
+              setOnlyFilter(true);
+              scrollToOrgs();
+            }
+          : undefined,
     },
   ];
+
+  const displayedOrgs = onlyFilter
+    ? profile.orgs.filter((o) => profile.onlyIds.has(o.id))
+    : profile.orgs;
 
   return shell(
     <div className="space-y-6 pb-12">
@@ -421,34 +453,51 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
         <>
           {/* Stat cards */}
           <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            {stats.map((s) => (
-              <div
-                key={s.label}
-                className={`rounded-xl border p-5 ${
-                  s.highlight
-                    ? "border-[var(--brand-border)]"
-                    : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
-                }`}
-                style={
-                  s.highlight
-                    ? { backgroundColor: "color-mix(in srgb, var(--brand-primary) 18%, transparent)" }
-                    : undefined
-                }
-              >
-                <p className="text-3xl leading-none font-bold sm:text-4xl">
-                  <span
-                    className={s.highlight ? "text-slate-900 dark:text-white" : undefined}
-                    style={s.highlight ? undefined : { color: "var(--brand-primary)" }}
-                  >
-                    {s.value}
-                  </span>
-                </p>
-                <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">{s.label}</p>
-                {s.sub && (
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{s.sub}</p>
-                )}
-              </div>
-            ))}
+            {stats.map((s) => {
+              const cls = `rounded-xl border p-5 ${
+                s.highlight
+                  ? "border-[var(--brand-border)]"
+                  : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
+              }`;
+              const style = s.highlight
+                ? { backgroundColor: "color-mix(in srgb, var(--brand-primary) 18%, transparent)" }
+                : undefined;
+              const inner = (
+                <>
+                  <p className="text-3xl leading-none font-bold sm:text-4xl">
+                    <span
+                      className={s.highlight ? "text-slate-900 dark:text-white" : undefined}
+                      style={s.highlight ? undefined : { color: "var(--brand-primary)" }}
+                    >
+                      {s.value}
+                    </span>
+                  </p>
+                  <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">{s.label}</p>
+                  {s.sub && (
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{s.sub}</p>
+                  )}
+                </>
+              );
+              return s.onClick ? (
+                <button
+                  key={s.label}
+                  type="button"
+                  onClick={s.onClick}
+                  className={`${cls} cursor-pointer text-left transition-colors focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:outline-none ${
+                    s.highlight
+                      ? "hover:border-[var(--brand-primary-dark)]"
+                      : "hover:border-slate-400 dark:hover:border-slate-500"
+                  }`}
+                  style={style}
+                >
+                  {inner}
+                </button>
+              ) : (
+                <div key={s.label} className={cls} style={style}>
+                  {inner}
+                </div>
+              );
+            })}
           </section>
 
           {/* A: Portfolio by type | B: Organization types */}
@@ -646,10 +695,24 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
           </section>
 
           {/* Organizations supported */}
-          <section className={card}>
+          <section ref={orgsTableRef} className={`${card} scroll-mt-28`}>
             <h2 className="mb-4 text-sm font-semibold text-slate-900 dark:text-white">
               Organizations supported
             </h2>
+            {onlyFilter && (
+              <p className="mb-3 inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                <span>Only organizations where {funder} is the only funder</span>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => setOnlyFilter(false)}
+                  className="cursor-pointer font-medium hover:underline"
+                  style={{ color: "var(--brand-primary)" }}
+                >
+                  Clear
+                </button>
+              </p>
+            )}
             {profile.orgs.length === 0 ? (
               <p className="text-sm text-slate-500 dark:text-slate-400">
                 No organizations to show with the current settings.
@@ -666,7 +729,7 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {profile.orgs.map((o) => {
+                    {displayedOrgs.map((o) => {
                       const others = o.namedFunders.filter((f) => f !== funder).length;
                       return (
                         <tr
