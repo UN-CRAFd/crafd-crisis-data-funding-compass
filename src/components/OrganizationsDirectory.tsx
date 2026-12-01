@@ -171,8 +171,15 @@ export default function OrganizationsDirectory() {
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const [funderFilter, setFunderFilter] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState<string[]>([]);
-  const [productTypeFilter, setProductTypeFilter] = useState<string[]>([]);
-  const [themeFilter, setThemeFilter] = useState<string[]>([]);
+  const [productTypeFilter, setProductTypeFilter] = useState<string[]>(() =>
+    searchParams
+      .getAll("type")
+      .map((t) => PRODUCT_TYPE_NAMES.find((n) => n.toLowerCase() === t.trim().toLowerCase()))
+      .filter((t): t is string => Boolean(t)),
+  );
+  const [themeFilter, setThemeFilter] = useState<string[]>(() =>
+    searchParams.getAll("theme").filter(Boolean),
+  );
   const [sortKey, setSortKey] = useState<SortKey>("funders");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -207,16 +214,20 @@ export default function OrganizationsDirectory() {
     };
   }, []);
 
-  // Keep ?q= in the URL
+  // Keep ?q=, ?type= and ?theme= in the URL (type and theme repeat once per selected value)
   useEffect(() => {
-    const trimmed = query.trim();
-    if ((searchParams.get("q") ?? "") === trimmed) return;
     const params = new URLSearchParams(searchParams.toString());
+    const trimmed = query.trim();
     if (trimmed) params.set("q", trimmed);
     else params.delete("q");
+    params.delete("type");
+    productTypeFilter.forEach((t) => params.append("type", t));
+    params.delete("theme");
+    themeFilter.forEach((t) => params.append("theme", t));
+    if (params.toString() === searchParams.toString()) return;
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  }, [query]);
+  }, [query, productTypeFilter, themeFilter]);
 
   const ready = organizations !== null && memberStates !== null;
 
@@ -267,7 +278,6 @@ export default function OrganizationsDirectory() {
       organizations: baseOrgs.length,
       funders: summarizeAllFunders(baseOrgs, memberStates, true).length,
       products: products.size,
-      noFunder: rows.filter((r) => r.funderCount === 0 && !r.core).length,
     };
   }, [baseOrgs, memberStates, rows]);
 
@@ -389,7 +399,6 @@ export default function OrganizationsDirectory() {
     { value: figures?.organizations, label: "organizations" },
     { value: figures?.funders, label: "funders" },
     { value: figures?.products, label: "data products" },
-    { value: figures?.noFunder, label: "with no funder named" },
   ];
 
   return (
@@ -408,7 +417,7 @@ export default function OrganizationsDirectory() {
         </section>
 
         {/* Figures */}
-        <section className="grid grid-cols-2 gap-4 pb-8 lg:grid-cols-4">
+        <section className="grid grid-cols-1 gap-4 pb-8 sm:grid-cols-3">
           {figureCards.map((f) => (
             <div
               key={f.label}

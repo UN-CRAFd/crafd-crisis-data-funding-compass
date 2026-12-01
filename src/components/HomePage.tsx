@@ -6,6 +6,7 @@ import { ChevronRight } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import SiteFooter from "@/components/SiteFooter";
 import FundersTable from "@/components/FundersTable";
+import SiteSearch from "@/components/SiteSearch";
 import { useGeneralContributions } from "@/contexts/GeneralContributionsContext";
 import {
   getAllMemberStates,
@@ -125,6 +126,8 @@ export default function HomePage() {
             support is thin. Compiled from public sources, it shows who supports
             whom, not how much.
           </p>
+
+          <SiteSearch organizations={organizations} />
         </section>
 
         {/* ── 2. At a glance ── */}
