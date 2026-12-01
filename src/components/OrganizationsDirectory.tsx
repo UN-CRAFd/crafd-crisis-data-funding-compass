@@ -576,12 +576,7 @@ export default function OrganizationsDirectory() {
                       <td className="px-3 py-2.5 text-slate-700 dark:text-slate-300">{r.hq ?? "—"}</td>
                       <td className="px-3 py-2.5">
                         {budget ? (
-                          <>
-                            <div className="text-slate-700 tabular-nums dark:text-slate-300">{budget}</div>
-                            <div className="text-xs text-slate-400 dark:text-slate-500">
-                              Organization budget
-                            </div>
-                          </>
+                          <span className="text-slate-700 tabular-nums dark:text-slate-300">{budget}</span>
                         ) : (
                           <span className="text-slate-700 dark:text-slate-300">—</span>
                         )}

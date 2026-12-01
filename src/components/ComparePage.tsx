@@ -123,6 +123,7 @@ function Dot({
 
 interface OverlapOrg {
   id: string;
+  key: string;
   name: string;
   type: string;
   funders: Array<{ f: FunderData; core: boolean }>;
@@ -158,7 +159,7 @@ function OrgList({
             >
               <span className="flex min-w-0 items-baseline gap-2">
                 <Link
-                  href={`/organizations?q=${encodeURIComponent(o.name)}`}
+                  href={`/organizations/${o.key || toUrlSlug(o.name)}`}
                   className="truncate text-sm text-slate-900 hover:text-[var(--brand-primary)] hover:underline dark:text-white"
                   title={
                     showSupporters
@@ -384,11 +385,11 @@ export default function ComparePage() {
   const overlap = useMemo(() => {
     const byOrg = new Map<
       string,
-      { id: string; name: string; type: string; funders: Array<{ f: FunderData; core: boolean }> }
+      { id: string; key: string; name: string; type: string; funders: Array<{ f: FunderData; core: boolean }> }
     >();
     funderData.forEach((f) =>
       f.orgs.forEach((o) => {
-        const entry = byOrg.get(o.id) ?? { id: o.id, name: o.name, type: o.type, funders: [] };
+        const entry = byOrg.get(o.id) ?? { id: o.id, key: o.key, name: o.name, type: o.type, funders: [] };
         entry.funders.push({ f, core: o.basis === "core" });
         byOrg.set(o.id, entry);
       }),

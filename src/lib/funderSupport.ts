@@ -115,6 +115,8 @@ export function summarizeAllFunders(
 
 export interface SupportedOrganization {
   id: string;
+  /** Organization key used in URLs (/organizations/{key}). */
+  key: string;
   name: string;
   type: string;
   /** Products counted for this funder at this organization (same rule as the headline counts). */
@@ -148,6 +150,10 @@ export function getSupportedOrganizations(
     const namedFunders = namedFundersOf(org);
     result.push({
       id: org.id,
+      key:
+        (typeof org.fields?.["org_key"] === "string" && org.fields["org_key"]) ||
+        (typeof org.orgKey === "string" && org.orgKey) ||
+        "",
       name: org.organizationName,
       type: org.type,
       products,

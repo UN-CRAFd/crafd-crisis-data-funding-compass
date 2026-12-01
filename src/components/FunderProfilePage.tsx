@@ -673,12 +673,12 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
                           key={o.id}
                           role="link"
                           tabIndex={0}
-                          aria-label={`Open organizations: ${o.name}`}
-                          onClick={() => router.push("/organizations")}
+                          aria-label={`Open ${o.name}`}
+                          onClick={() => router.push(`/organizations/${o.key || toUrlSlug(o.name)}`)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();
-                              router.push("/organizations");
+                              router.push(`/organizations/${o.key || toUrlSlug(o.name)}`);
                             }
                           }}
                           className="cursor-pointer border-b border-slate-100 transition-colors last:border-b-0 hover:bg-[var(--brand-bg-lighter)] focus-visible:bg-[var(--brand-bg-lighter)] focus-visible:outline-none dark:border-slate-800 dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800"
