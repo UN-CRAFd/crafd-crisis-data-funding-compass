@@ -189,3 +189,17 @@ export function coFunders(
     (a, b) => b.shared - a.shared || a.funder.localeCompare(b.funder),
   );
 }
+
+// ---------------------------------------------------------------------------
+// Organization helpers (organizations directory)
+// ---------------------------------------------------------------------------
+
+/** Funders named on the organization or any of its products (rules 1-2 only, never the Core rule). */
+export function namedFundersForOrg(org: OrganizationWithProjects): string[] {
+  return namedFundersOf(org);
+}
+
+/** True when the organization is funded through core member-state contributions. */
+export function isCoreFunded(org: OrganizationWithProjects): boolean {
+  return org.fields?.["Funding Type"] === "Core";
+}

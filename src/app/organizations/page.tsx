@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { Compass } from "lucide-react";
-import OrganizationsPage from "@/components/OrganizationsPage";
+import OrganizationsDirectory from "@/components/OrganizationsDirectory";
 
 export default function Organizations() {
   return (
@@ -11,7 +11,7 @@ export default function Organizations() {
         </div>
       }
     >
-      <OrganizationsPage />
+      <OrganizationsDirectory />
     </Suspense>
   );
 }
