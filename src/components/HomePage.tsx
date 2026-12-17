@@ -86,22 +86,22 @@ export default function HomePage() {
   const keyFigures = [
     {
       key: "funders",
-      eyebrow: "Who provides funding",
-      word: "Funders",
+      noun: "funders",
+      rest: "provide funding",
       value: figures?.funders,
       href: KEY_FIGURES_LINKS.funders,
     },
     {
       key: "organizations",
-      eyebrow: "Who receives funding",
-      word: "Organizations",
+      noun: "organizations",
+      rest: "receive it",
       value: figures?.organizations,
       href: KEY_FIGURES_LINKS.organizations,
     },
     {
       key: "products",
-      eyebrow: "What funding is used for",
-      word: "Data products",
+      noun: "data products",
+      rest: "put it to use",
       value: figures?.products,
       href: KEY_FIGURES_LINKS.products,
     },
@@ -160,34 +160,29 @@ export default function HomePage() {
             organizations run.
           </p>
           <div className="grid grid-cols-1 divide-y divide-slate-200 border-y border-slate-200 dark:divide-slate-700 dark:border-slate-700 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            {keyFigures.map(({ key, eyebrow, word, value, href }) => (
+            {keyFigures.map(({ key, noun, rest, value, href }) => (
               <Link
                 key={key}
                 href={href}
                 className="group flex items-center justify-between gap-4 px-4 py-5 transition-colors hover:bg-white dark:hover:bg-slate-900 sm:px-6"
               >
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    {eyebrow}
-                  </p>
-                  <div className="mt-1 flex items-baseline gap-2">
-                    {value === undefined ? (
-                      <span
-                        aria-hidden="true"
-                        className="inline-block h-8 w-16 animate-pulse self-center rounded bg-slate-200 dark:bg-slate-700"
-                      />
-                    ) : (
-                      <span
-                        className="text-3xl leading-none font-bold sm:text-4xl"
-                        style={{ color: "var(--brand-primary)" }}
-                      >
-                        {value}
-                      </span>
-                    )}
-                    <span className="text-sm text-slate-600 dark:text-slate-400">
-                      {word}
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  {value === undefined ? (
+                    <span
+                      aria-hidden="true"
+                      className="inline-block h-8 w-16 animate-pulse self-center rounded bg-slate-200 dark:bg-slate-700"
+                    />
+                  ) : (
+                    <span
+                      className="text-3xl leading-none font-bold sm:text-4xl"
+                      style={{ color: "var(--brand-primary)" }}
+                    >
+                      {value}
                     </span>
-                  </div>
+                  )}
+                  <span className="text-base text-slate-700 dark:text-slate-300 sm:text-lg">
+                    <strong className="font-semibold">{noun}</strong> {rest}
+                  </span>
                 </div>
                 <ChevronRight className="h-5 w-5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-700 dark:group-hover:text-slate-200" />
               </Link>
