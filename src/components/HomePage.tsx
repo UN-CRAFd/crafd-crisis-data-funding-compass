@@ -188,6 +188,11 @@ export default function HomePage() {
               </Link>
             ))}
           </div>
+          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+            These figures include UN entities and the member states that fund them through core
+            contributions. The tables below leave UN entities out by default; turn on &quot;Include
+            UN entities&quot; to add them.
+          </p>
         </section>
       </div>
 
