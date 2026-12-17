@@ -4,10 +4,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronDown, Network, Search } from "lucide-react";
+import { ChevronDown, ChevronUp, Info, Network, Search } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import SiteFooter from "@/components/SiteFooter";
+import OrgLogo from "@/components/OrgLogo";
 import { Input } from "@/components/ui/input";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -76,6 +83,10 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
   const [showAllCoFunders, setShowAllCoFunders] = useState(false);
   const [compareSearch, setCompareSearch] = useState("");
   const [showNetwork, setShowNetwork] = useState(true);
+  const [orgSort, setOrgSort] = useState<{ key: "name" | "products" | "others"; dir: "asc" | "desc" }>({
+    key: "name",
+    dir: "asc",
+  });
   const [orgAgenciesMap, setOrgAgenciesMap] = useState<
     Record<string, Record<string, string[]>>
   >({});
@@ -174,9 +185,7 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
     orgs.forEach((o) => orgTypeCounts.set(o.type, (orgTypeCounts.get(o.type) ?? 0) + 1));
     return {
       summary,
-      orgs: [...orgs].sort(
-        (a, b) => b.products.length - a.products.length || a.name.localeCompare(b.name),
-      ),
+      orgs: [...orgs].sort((a, b) => a.name.localeCompare(b.name)),
       avg: avgFundersPerOrg(orgs),
       onlyCount: only.length,
       onlyIds: new Set(only.map((o) => o.id)),
@@ -341,9 +350,41 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
     },
   ];
 
-  const displayedOrgs = onlyFilter
+  const filteredOrgs = onlyFilter
     ? profile.orgs.filter((o) => profile.onlyIds.has(o.id))
     : profile.orgs;
+  const othersOf = (o: (typeof profile.orgs)[number]) =>
+    o.basis === "core" ? -1 : o.namedFunders.filter((f) => f !== funder).length;
+  const displayedOrgs = [...filteredOrgs].sort((a, b) => {
+    const dir = orgSort.dir === "asc" ? 1 : -1;
+    if (orgSort.key === "products") {
+      return dir * (a.products.length - b.products.length) || a.name.localeCompare(b.name);
+    }
+    if (orgSort.key === "others") {
+      return dir * (othersOf(a) - othersOf(b)) || a.name.localeCompare(b.name);
+    }
+    return dir * a.name.localeCompare(b.name);
+  });
+  const toggleOrgSort = (key: "name" | "products" | "others") =>
+    setOrgSort((cur) =>
+      cur.key === key
+        ? { key, dir: cur.dir === "asc" ? "desc" : "asc" }
+        : { key, dir: key === "name" ? "asc" : "desc" },
+    );
+  const orgSortIndicator = (key: "name" | "products" | "others") =>
+    orgSort.key === key ? (
+      orgSort.dir === "asc" ? (
+        <ChevronUp className="h-3 w-3" aria-hidden="true" />
+      ) : (
+        <ChevronDown className="h-3 w-3" aria-hidden="true" />
+      )
+    ) : null;
+  const orgAriaSort = (key: "name" | "products" | "others") =>
+    orgSort.key === key
+      ? orgSort.dir === "asc"
+        ? ("ascending" as const)
+        : ("descending" as const)
+      : ("none" as const);
 
   return shell(
     <div className="space-y-6 pb-12">
@@ -371,7 +412,23 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{funderType}</p>
           )}
           {agencies.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                Funds crisis data through:
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="cursor-default" aria-label="About agencies">
+                        <Info className="h-3.5 w-3.5 text-slate-400" />
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" className="max-w-xs text-xs">
+                      The government agencies, ministries or departments through which this
+                      funder&apos;s support is recorded.
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </span>
               {visibleAgencies.map((a) => (
                 <span key={a} className={chip}>
                   {a}
@@ -388,6 +445,13 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
               )}
             </div>
           )}
+          <p className="mt-3 max-w-2xl text-sm text-slate-500 dark:text-slate-400">
+            {totalOrgs > 0
+              ? `${funder} supports ${totalOrgs} ${totalOrgs === 1 ? "organization" : "organizations"} working on crisis data.`
+              : `${funder} supports organizations working on crisis data.`}{" "}
+            Below you can see what kind of work it funds, who it funds alongside, and which
+            organizations it supports.
+          </p>
         </div>
         <div className="flex flex-col items-start gap-3 sm:items-end">
           <DropdownMenu onOpenChange={(open) => !open && setCompareSearch("")}>
@@ -506,7 +570,10 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                 Portfolio by type
               </h2>
-              <div className="mt-2 mb-4 flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                The kinds of data work this funder supports, by type of data product.
+              </p>
+              <div className="mt-3 mb-4 flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
                 <span className="flex items-center gap-1.5">
                   <span
                     aria-hidden="true"
@@ -564,9 +631,12 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
             </div>
 
             <div className={card}>
-              <h2 className="mb-4 text-sm font-semibold text-slate-900 dark:text-white">
+              <h2 className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">
                 Organization types
               </h2>
+              <p className="mb-4 text-xs text-slate-500 dark:text-slate-400">
+                The kinds of organizations that receive its support.
+              </p>
               {profile.orgTypes.length === 0 ? (
                 <p className="text-sm text-slate-500 dark:text-slate-400">
                   No organizations to show.
@@ -602,9 +672,12 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
 
           {/* C: Funds alongside */}
           <section className={card}>
-            <h2 className="mb-4 text-sm font-semibold text-slate-900 dark:text-white">
+            <h2 className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">
               Funds alongside
             </h2>
+            <p className="mb-4 text-xs text-slate-500 dark:text-slate-400">
+              Other funders that support the same organizations as {funder}.
+            </p>
             {profile.coFunders.length === 0 ? (
               <p className="text-sm text-slate-500 dark:text-slate-400">
                 No other funders are named on these organizations.
@@ -666,6 +739,13 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
               />
             </button>
             {showNetwork && (
+              <p className="-mt-3 px-6 pb-4 text-xs text-slate-500 dark:text-slate-400">
+                Each point is a funder, organization or data product, and lines show who supports
+                whom. Hover over a point to highlight its connections, click an organization to
+                open its profile, drag points to rearrange them, and scroll to zoom.
+              </p>
+            )}
+            {showNetwork && (
               <div className="border-t border-slate-100 dark:border-slate-700">
                 <div style={{ height: 520 }}>
                   <NetworkGraph
@@ -696,9 +776,12 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
 
           {/* Organizations supported */}
           <section ref={orgsTableRef} className={`${card} scroll-mt-28`}>
-            <h2 className="mb-4 text-sm font-semibold text-slate-900 dark:text-white">
+            <h2 className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">
               Organizations supported
             </h2>
+            <p className="mb-4 text-xs text-slate-500 dark:text-slate-400">
+              Every organization {funder} supports. Click one to see its full profile.
+            </p>
             {onlyFilter && (
               <p className="mb-3 inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                 <span>Only organizations where {funder} is the only funder</span>
@@ -718,14 +801,46 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
                 No organizations to show with the current settings.
               </p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
                 <table className="w-full min-w-[560px] border-collapse text-sm">
                   <thead>
-                    <tr className="border-b border-slate-200 text-left text-xs font-semibold text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                      <th className="py-2 pr-4">Organization</th>
-                      <th className="px-4 py-2">Type</th>
-                      <th className="px-4 py-2 text-right">Products</th>
-                      <th className="py-2 pl-4 text-right">Other funders</th>
+                    <tr className="border-b border-slate-200 dark:border-slate-700">
+                      <th
+                        aria-sort={orgAriaSort("name")}
+                        className="px-3 py-2 text-left text-xs font-semibold text-slate-500 dark:text-slate-400"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleOrgSort("name")}
+                          className="inline-flex items-center gap-1 hover:text-slate-800 dark:hover:text-slate-200"
+                        >
+                          Organization {orgSortIndicator("name")}
+                        </button>
+                      </th>
+                      <th
+                        aria-sort={orgAriaSort("products")}
+                        className="px-3 py-2 text-right text-xs font-semibold text-slate-500 dark:text-slate-400"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleOrgSort("products")}
+                          className="inline-flex items-center gap-1 hover:text-slate-800 dark:hover:text-slate-200"
+                        >
+                          Products {orgSortIndicator("products")}
+                        </button>
+                      </th>
+                      <th
+                        aria-sort={orgAriaSort("others")}
+                        className="px-3 py-2 text-right text-xs font-semibold text-slate-500 dark:text-slate-400"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleOrgSort("others")}
+                          className="inline-flex items-center gap-1 hover:text-slate-800 dark:hover:text-slate-200"
+                        >
+                          Other funders {orgSortIndicator("others")}
+                        </button>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -746,19 +861,30 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
                           }}
                           className="cursor-pointer border-b border-slate-100 transition-colors last:border-b-0 hover:bg-[var(--brand-bg-lighter)] focus-visible:bg-[var(--brand-bg-lighter)] focus-visible:outline-none dark:border-slate-800 dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800"
                         >
-                          <td className="py-2 pr-4 text-slate-900 dark:text-white">
-                            {o.name}
-                            {o.basis === "core" && (
-                              <span className="ml-2 text-xs text-slate-400 dark:text-slate-500">
-                                Core contribution
-                              </span>
-                            )}
+                          <td className="px-3 py-2.5">
+                            <div className="flex items-center gap-3">
+                              <OrgLogo orgKey={o.key} name={o.name} size={28} />
+                              <div className="min-w-0">
+                                <div className="flex items-baseline gap-2">
+                                  <span className="font-bold text-slate-900 dark:text-white">
+                                    {o.name}
+                                  </span>
+                                  {o.basis === "core" && (
+                                    <span className="shrink-0 text-xs text-slate-400 dark:text-slate-500">
+                                      Core contribution
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-xs text-slate-400 dark:text-slate-500">
+                                  {o.type}
+                                </div>
+                              </div>
+                            </div>
                           </td>
-                          <td className="px-4 py-2 text-slate-500 dark:text-slate-400">{o.type}</td>
-                          <td className="px-4 py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">
+                          <td className="px-3 py-2.5 text-right tabular-nums text-slate-700 dark:text-slate-300">
                             {o.products.length}
                           </td>
-                          <td className="py-2 pl-4 text-right tabular-nums text-slate-700 dark:text-slate-300">
+                          <td className="px-3 py-2.5 text-right tabular-nums text-slate-700 dark:text-slate-300">
                             {o.basis === "core" ? "—" : others}
                           </td>
                         </tr>
