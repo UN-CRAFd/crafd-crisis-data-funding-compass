@@ -6,6 +6,7 @@ import { ChevronRight } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import SiteFooter from "@/components/SiteFooter";
 import FundersTable from "@/components/FundersTable";
+import OrganizationsDirectory from "@/components/OrganizationsDirectory";
 import SiteSearch from "@/components/SiteSearch";
 import { useGeneralContributions } from "@/contexts/GeneralContributionsContext";
 import {
@@ -212,6 +213,24 @@ export default function HomePage() {
             style={{ color: "var(--brand-primary)" }}
           >
             See all funders →
+          </Link>
+        </div>
+
+        <h2 className="mb-1 text-base font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          Who is being funded?
+        </h2>
+        <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
+          These are the organizations listed in the Compass, with the
+          data products they run. Click an organization to see who supports it.
+        </p>
+        <OrganizationsDirectory previewLimit={10} />
+        <div className="mt-3 pb-12">
+          <Link
+            href="/organizations"
+            className="text-sm font-medium hover:underline"
+            style={{ color: "var(--brand-primary)" }}
+          >
+            See all organizations →
           </Link>
         </div>
       </div>

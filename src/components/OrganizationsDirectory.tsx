@@ -159,7 +159,13 @@ function MultiSelect({
   );
 }
 
-export default function OrganizationsDirectory() {
+export default function OrganizationsDirectory({
+  previewLimit,
+}: {
+  /** Preview mode (homepage): only the table, first N rows A-Z, no search, filters or page chrome */
+  previewLimit?: number;
+} = {}) {
+  const preview = previewLimit !== undefined;
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -168,21 +174,21 @@ export default function OrganizationsDirectory() {
   const [organizations, setOrganizations] = useState<OrganizationWithProjects[] | null>(null);
   const [memberStates, setMemberStates] = useState<Set<string> | null>(null);
   const [includeUN, setIncludeUN] = useState(false);
-  const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
+  const [query, setQuery] = useState(() => (preview ? "" : (searchParams.get("q") ?? "")));
   const [funderFilter, setFunderFilter] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState<string[]>([]);
   const [productTypeFilter, setProductTypeFilter] = useState<string[]>(() =>
-    searchParams
-      .getAll("type")
+    (preview ? [] : searchParams.getAll("type"))
       .map((t) => PRODUCT_TYPE_NAMES.find((n) => n.toLowerCase() === t.trim().toLowerCase()))
       .filter((t): t is string => Boolean(t)),
   );
   const [themeFilter, setThemeFilter] = useState<string[]>(() =>
-    searchParams.getAll("theme").filter(Boolean),
+    preview ? [] : searchParams.getAll("theme").filter(Boolean),
   );
-  const [sortKey, setSortKey] = useState<SortKey>("funders");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [sortKey, setSortKey] = useState<SortKey>("organization");
+  const [sortDir, setSortDir] = useState<SortDir>("asc");
+  const pageSize = previewLimit ?? PAGE_SIZE;
+  const [visibleCount, setVisibleCount] = useState(pageSize);
 
   // Same data loading as the Home, Funders and funder profile pages
   useEffect(() => {
@@ -216,6 +222,7 @@ export default function OrganizationsDirectory() {
 
   // Keep ?q=, ?type= and ?theme= in the URL (type and theme repeat once per selected value)
   useEffect(() => {
+    if (preview) return;
     const params = new URLSearchParams(searchParams.toString());
     const trimmed = query.trim();
     if (trimmed) params.set("q", trimmed);
@@ -365,7 +372,7 @@ export default function OrganizationsDirectory() {
 
   // Back to the first page whenever the list changes
   useEffect(() => {
-    setVisibleCount(PAGE_SIZE);
+    setVisibleCount(pageSize);
   }, [query, funderFilter, typeFilter, productTypeFilter, themeFilter, sortKey, sortDir, includeUN]);
 
   const shown = sorted.slice(0, visibleCount);
@@ -401,114 +408,7 @@ export default function OrganizationsDirectory() {
     { value: figures?.products, label: "data products" },
   ];
 
-  return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      <PageHeader />
-
-      <div className="mx-auto max-w-[82rem] px-4 pt-28 sm:px-6 sm:pt-36 lg:px-8">
-        <section className="pb-8">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl lg:text-4xl">
-            Organizations
-          </h1>
-          <p className="mt-4 max-w-4xl text-base leading-relaxed text-slate-600 dark:text-slate-400 sm:text-lg">
-            Organizations that produce or host crisis data products, with the funders that support
-            them.
-          </p>
-        </section>
-
-        {/* Figures */}
-        <section className="grid grid-cols-1 gap-4 pb-8 sm:grid-cols-3">
-          {figureCards.map((f) => (
-            <div
-              key={f.label}
-              className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900"
-            >
-              {f.value === undefined ? (
-                <div className="h-8 w-16 animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
-              ) : (
-                <p
-                  className="text-3xl leading-none font-bold sm:text-4xl"
-                  style={{ color: "var(--brand-primary)" }}
-                >
-                  {f.value}
-                </p>
-              )}
-              <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">{f.label}</p>
-            </div>
-          ))}
-        </section>
-
-        {/* Controls */}
-        <section className="mb-3 flex flex-wrap items-center gap-2">
-          <div className="relative w-full sm:max-w-xs">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search organizations or products"
-              aria-label="Search organizations or products"
-              className="h-9 border-slate-200 bg-white pr-8 pl-9 text-sm dark:border-slate-700 dark:bg-slate-900"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                aria-label="Clear search"
-                className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-          <MultiSelect
-            placeholder="Funder"
-            options={funderOptions}
-            selected={funderFilter}
-            onChange={setFunderFilter}
-          />
-          <MultiSelect
-            placeholder="Type"
-            options={typeOptions}
-            selected={typeFilter}
-            onChange={setTypeFilter}
-          />
-          <MultiSelect
-            placeholder="Product type"
-            options={PRODUCT_TYPE_NAMES}
-            selected={productTypeFilter}
-            onChange={setProductTypeFilter}
-          />
-          <MultiSelect
-            placeholder="Theme"
-            options={themeOptions}
-            selected={themeFilter}
-            onChange={setThemeFilter}
-            emptyText="No themes in the data yet"
-          />
-          <button
-            type="button"
-            role="switch"
-            aria-checked={includeUN}
-            onClick={() => setIncludeUN((v) => !v)}
-            className={`ml-auto flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:outline-none ${
-              includeUN
-                ? "border-[var(--brand-border)] bg-[var(--brand-bg-lighter)] text-slate-800 dark:border-[var(--brand-border)] dark:bg-slate-800 dark:text-slate-200"
-                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className={`h-4 w-7 rounded-full transition-colors ${includeUN ? "bg-[var(--brand-primary)]" : "bg-slate-300 dark:bg-slate-600"}`}
-            >
-              <span
-                className={`block h-4 w-4 rounded-full bg-white shadow transition-transform ${includeUN ? "translate-x-3" : "translate-x-0"}`}
-              />
-            </span>
-            <span className="whitespace-nowrap">Include UN entities</span>
-          </button>
-        </section>
-
-        {/* Table */}
+  const tableBlock = (
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
           <table className="w-full min-w-[900px] border-collapse text-sm">
             <thead>
@@ -641,6 +541,131 @@ export default function OrganizationsDirectory() {
             </tbody>
           </table>
         </div>
+  );
+
+  // Homepage preview: just the table and its caption (no search, filters, heading or page chrome)
+  if (preview) {
+    return (
+      <div>
+        {tableBlock}
+        {ready && (
+          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+            Showing {shown.length} of {sorted.length} organizations.
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+      <PageHeader />
+
+      <div className="mx-auto max-w-[82rem] px-4 pt-28 sm:px-6 sm:pt-36 lg:px-8">
+        <section className="pb-8">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl lg:text-4xl">
+            Organizations
+          </h1>
+          <p className="mt-4 max-w-4xl text-base leading-relaxed text-slate-600 dark:text-slate-400 sm:text-lg">
+            Organizations that produce or host crisis data products, with the funders that support
+            them.
+          </p>
+        </section>
+
+        {/* Figures */}
+        <section className="grid grid-cols-1 gap-4 pb-8 sm:grid-cols-3">
+          {figureCards.map((f) => (
+            <div
+              key={f.label}
+              className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900"
+            >
+              {f.value === undefined ? (
+                <div className="h-8 w-16 animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
+              ) : (
+                <p
+                  className="text-3xl leading-none font-bold sm:text-4xl"
+                  style={{ color: "var(--brand-primary)" }}
+                >
+                  {f.value}
+                </p>
+              )}
+              <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">{f.label}</p>
+            </div>
+          ))}
+        </section>
+
+        {/* Controls */}
+        <section className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:max-w-xs">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search organizations or products"
+              aria-label="Search organizations or products"
+              className="h-9 border-slate-200 bg-white pr-8 pl-9 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label="Clear search"
+                className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <MultiSelect
+            placeholder="Funder"
+            options={funderOptions}
+            selected={funderFilter}
+            onChange={setFunderFilter}
+          />
+          <MultiSelect
+            placeholder="Type"
+            options={typeOptions}
+            selected={typeFilter}
+            onChange={setTypeFilter}
+          />
+          <MultiSelect
+            placeholder="Product type"
+            options={PRODUCT_TYPE_NAMES}
+            selected={productTypeFilter}
+            onChange={setProductTypeFilter}
+          />
+          <MultiSelect
+            placeholder="Theme"
+            options={themeOptions}
+            selected={themeFilter}
+            onChange={setThemeFilter}
+            emptyText="No themes in the data yet"
+          />
+          <button
+            type="button"
+            role="switch"
+            aria-checked={includeUN}
+            onClick={() => setIncludeUN((v) => !v)}
+            className={`ml-auto flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:outline-none ${
+              includeUN
+                ? "border-[var(--brand-border)] bg-[var(--brand-bg-lighter)] text-slate-800 dark:border-[var(--brand-border)] dark:bg-slate-800 dark:text-slate-200"
+                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`h-4 w-7 rounded-full transition-colors ${includeUN ? "bg-[var(--brand-primary)]" : "bg-slate-300 dark:bg-slate-600"}`}
+            >
+              <span
+                className={`block h-4 w-4 rounded-full bg-white shadow transition-transform ${includeUN ? "translate-x-3" : "translate-x-0"}`}
+              />
+            </span>
+            <span className="whitespace-nowrap">Include UN entities</span>
+          </button>
+        </section>
+
+        {/* Table */}
+        {tableBlock}
 
         {ready && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
