@@ -174,7 +174,7 @@ export default function FundersTable({
     sortKey === "funder"
       ? "Funder"
       : sortKey === "organizations"
-        ? "Funded orgs"
+        ? "Funded organizations"
         : getShortTypeName(sortKey);
 
   const loading = organizations === null || memberStates === null;
@@ -333,9 +333,9 @@ export default function FundersTable({
                     Funder {sortIndicator("funder")}
                   </button>
                 </th>
-                <th rowSpan={2} aria-sort={ariaSort("organizations")} className={`${th} text-left align-bottom`}>
+                <th rowSpan={2} aria-sort={ariaSort("organizations")} className={`${th} text-center align-bottom`}>
                   <button type="button" onClick={() => toggleSort("organizations")} className={sortBtn}>
-                    Funded orgs {sortIndicator("organizations")}
+                    Funded organizations {sortIndicator("organizations")}
                   </button>
                 </th>
                 <th colSpan={TYPES.length} className={`${th} border-b border-slate-100 text-center dark:border-slate-800`}>
@@ -406,7 +406,7 @@ export default function FundersTable({
                         </div>
                       </div>
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2 text-center">
                       <span className="font-bold tabular-nums text-slate-900 dark:text-white">
                         {row.organizations}
                       </span>
