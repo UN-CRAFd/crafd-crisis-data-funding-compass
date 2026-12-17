@@ -46,7 +46,7 @@ export default function FundersPage() {
           </p>
         </section>
 
-        <FundersTable organizations={organizations} showTypeFilter />
+        <FundersTable organizations={organizations} showTypeFilter maxHeight="calc(100vh - 200px)" />
       </div>
 
       <SiteFooter />
