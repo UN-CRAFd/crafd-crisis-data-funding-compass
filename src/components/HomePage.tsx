@@ -120,21 +120,44 @@ export default function HomePage() {
           </h1>
 
           <p className="mt-4 max-w-4xl text-base leading-relaxed text-slate-600 dark:text-slate-400 sm:text-lg">
-            The Crisis Data Funding Compass maps who funds the organizations and
-            data products that support crisis response. Use it to see what a
-            funder supports, who else supports the same organizations, and where
-            support is thin. Compiled from public sources, it shows who supports
-            whom, not how much.
+            The Crisis Data Funding Compass shows which funders support which
+            organizations and data products in crisis response. It is compiled
+            from public sources and shows who supports whom, not how much.
           </p>
 
           <SiteSearch organizations={organizations} />
+
+          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+            Search for a funder, an organization or a data product, or ask a
+            simple question like who funds what.
+          </p>
+
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Explore
+            </span>
+            {EXPLORE_LINKS.map(({ title, href }) => (
+              <Link
+                key={title}
+                href={href}
+                className="text-sm font-medium hover:underline"
+                style={{ color: "var(--brand-primary)" }}
+              >
+                {title} →
+              </Link>
+            ))}
+          </div>
         </section>
 
         {/* ── 2. At a glance ── */}
         <section className="pb-12">
-          <h2 className="mb-4 text-base font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            At a glance
+          <h2 className="mb-1 text-base font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            At a glance: who funds whom in the crisis data ecosystem?
           </h2>
+          <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
+            Funders, the organizations they support, and the data products those
+            organizations run.
+          </p>
           <div className="grid grid-cols-1 divide-y divide-slate-200 border-y border-slate-200 dark:divide-slate-700 dark:border-slate-700 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             {keyFigures.map(({ key, eyebrow, word, value, href }) => (
               <Link
@@ -174,23 +197,22 @@ export default function HomePage() {
 
       {/* ── 3. Funders ── */}
       <div className="mx-auto max-w-[82rem] px-4 sm:px-6 lg:px-8">
-        <FundersTable organizations={organizations} maxHeight="640px" />
-
-        {/* ── 4. Explore ── */}
-        <div className="flex flex-col gap-2 border-t border-slate-200 py-6 dark:border-slate-700 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6">
-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            Explore
-          </span>
-          {EXPLORE_LINKS.map(({ title, href }) => (
-            <Link
-              key={title}
-              href={href}
-              className="text-sm font-medium hover:underline"
-              style={{ color: "var(--brand-primary)" }}
-            >
-              {title} →
-            </Link>
-          ))}
+        <h2 className="mb-1 text-base font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          Who is funding what?
+        </h2>
+        <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
+          Each row is a funder. Darker cells mean a funder supports more of that type of
+          work. Click a funder to see its full profile.
+        </p>
+        <FundersTable organizations={organizations} limit={10} hideHeading hideShowAllLink />
+        <div className="-mt-8 pb-12">
+          <Link
+            href="/funders"
+            className="text-sm font-medium hover:underline"
+            style={{ color: "var(--brand-primary)" }}
+          >
+            See all funders →
+          </Link>
         </div>
       </div>
 

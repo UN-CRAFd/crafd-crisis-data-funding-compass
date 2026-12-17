@@ -43,8 +43,8 @@ const TYPES = TYPE_KEYS.map((k) => ({
   shortName: getShortTypeName(labels.investmentTypes[k]),
 }));
 
-// 5 shades of the brand yellow, lightest to darkest
-const SHADE_PERCENT = [10, 30, 50, 75, 100];
+// 5 soft shades of the brand yellow, lightest to darkest
+const SHADE_PERCENT = [6, 16, 28, 42, 58];
 const shadeColor = (level: number) =>
   `color-mix(in srgb, var(--brand-primary) ${SHADE_PERCENT[level]}%, transparent)`;
 
@@ -92,16 +92,20 @@ export default function FundersTable({
   limit,
   maxHeight,
   showTypeFilter,
+  hideHeading = false,
+  hideShowAllLink = false,
 }: {
   organizations: OrganizationWithProjects[] | null;
   limit?: number;
   maxHeight?: string;
   showTypeFilter?: boolean;
+  hideHeading?: boolean;
+  hideShowAllLink?: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [sortKey, setSortKey] = useState<SortKey>("organizations");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [sortKey, setSortKey] = useState<SortKey>("funder");
+  const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [includeUN, setIncludeUN] = useState(false);
   const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
   const [memberStates, setMemberStates] = useState<Set<string> | null>(null);
@@ -146,7 +150,6 @@ export default function FundersTable({
     [sorted, limit],
   );
 
-  const maxOrgs = Math.max(...shown.map((r) => r.organizations), 0);
   const maxByType = useMemo(() => {
     const m: Record<string, number> = {};
     TYPES.forEach((t) => {
@@ -171,7 +174,7 @@ export default function FundersTable({
     sortKey === "funder"
       ? "Funder"
       : sortKey === "organizations"
-        ? "Organizations"
+        ? "Funded orgs"
         : getShortTypeName(sortKey);
 
   const loading = organizations === null || memberStates === null;
@@ -199,12 +202,15 @@ export default function FundersTable({
 
   return (
     <section id="funders" className="pb-12">
-      <h2 className="mb-4 text-base font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-        Funders
-      </h2>
+      {!hideHeading && (
+        <h2 className="mb-4 text-base font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          Funders
+        </h2>
+      )}
 
       <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:max-w-xs">
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+        <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <Input
             type="text"
@@ -273,6 +279,7 @@ export default function FundersTable({
             </DropdownMenuContent>
           </DropdownMenu>
         )}
+        </div>
         <button
           type="button"
           role="switch"
@@ -298,7 +305,12 @@ export default function FundersTable({
 
       <TooltipProvider delayDuration={100}>
         <div
-          className="overflow-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
+          className={`rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900 ${
+            // With a max height the table body scrolls inside the box. Without one the page scrolls,
+            // so the box must not be a scroll container on wide screens or the sticky header
+            // would stick to the box instead of the viewport.
+            maxHeight ? "overflow-auto" : "overflow-x-auto xl:overflow-visible"
+          }`}
           style={maxHeight ? { maxHeight } : undefined}
         >
           <table className="w-full min-w-[1000px] table-fixed border-collapse text-sm">
@@ -310,7 +322,11 @@ export default function FundersTable({
               ))}
               <col className="w-[56px]" />
             </colgroup>
-            <thead className="sticky top-0 z-10 bg-white shadow-[0_1px_0_0_#e2e8f0] dark:bg-slate-900 dark:shadow-[0_1px_0_0_#334155]">
+            <thead
+              className={`sticky z-10 bg-white shadow-[0_1px_0_0_#e2e8f0] dark:bg-slate-900 dark:shadow-[0_1px_0_0_#334155] ${
+                maxHeight ? "top-0" : "top-[72px]"
+              }`}
+            >
               <tr>
                 <th rowSpan={2} aria-sort={ariaSort("funder")} className={`${th} text-left align-bottom`}>
                   <button type="button" onClick={() => toggleSort("funder")} className={sortBtn}>
@@ -319,7 +335,7 @@ export default function FundersTable({
                 </th>
                 <th rowSpan={2} aria-sort={ariaSort("organizations")} className={`${th} text-left align-bottom`}>
                   <button type="button" onClick={() => toggleSort("organizations")} className={sortBtn}>
-                    Organizations {sortIndicator("organizations")}
+                    Funded orgs {sortIndicator("organizations")}
                   </button>
                 </th>
                 <th colSpan={TYPES.length} className={`${th} border-b border-slate-100 text-center dark:border-slate-800`}>
@@ -391,29 +407,19 @@ export default function FundersTable({
                       </div>
                     </td>
                     <td className="px-3 py-2">
-                      <div className="flex items-center gap-2">
-                        <span className="w-8 shrink-0 text-right tabular-nums text-slate-700 dark:text-slate-300">
-                          {row.organizations}
-                        </span>
-                        <div className="h-1.5 w-full min-w-[60px] rounded-full bg-slate-100 dark:bg-slate-800">
-                          <div
-                            className="h-1.5 rounded-full bg-slate-700 dark:bg-slate-300"
-                            style={{
-                              width: `${maxOrgs ? (row.organizations / maxOrgs) * 100 : 0}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
+                      <span className="font-bold tabular-nums text-slate-900 dark:text-white">
+                        {row.organizations}
+                      </span>
                     </td>
                     {TYPES.map((t) => {
                       const value = row.productsByType[t.fullName] ?? 0;
                       const level = shadeLevel(value, maxByType[t.fullName]);
                       return (
-                        <td key={t.key} className="p-1">
+                        <td key={t.key} className="px-1 py-0.5">
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <div
-                                className="h-8 w-full min-w-[56px] rounded"
+                                className="h-6 w-full min-w-[48px] rounded"
                                 style={{ backgroundColor: shadeColor(level) }}
                                 aria-label={`${row.funder}, ${t.shortName}: ${value} ${value === 1 ? "product" : "products"}`}
                               />
@@ -467,12 +473,12 @@ export default function FundersTable({
               {query.trim() || selectedTypes.length > 0
                 ? `${sorted.length} of ${rows.length}`
                 : limit && rows.length > limit
-                  ? `Top ${limit} of ${rows.length}`
+                  ? `Showing ${limit} of ${rows.length}`
                   : `All ${rows.length}`}{" "}
               funders, sorted by {sortLabel}. Select a heading to change the sort.
             </p>
           </div>
-          {limit && rows.length > limit && (
+          {!hideShowAllLink && limit && rows.length > limit && (
             <Link
               href="/funders"
               className="text-sm font-medium hover:underline"

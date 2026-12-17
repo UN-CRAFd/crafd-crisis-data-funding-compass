@@ -20,8 +20,7 @@ import { getFunderType } from "@/config/funderTypes";
 import labels from "@/config/labels.json";
 import type { OrganizationWithProjects } from "@/types/airtable";
 
-const SUGGESTIONS = ["What does the US fund?", "Who funds ACLED?", "UK vs Germany"];
-const PLACEHOLDER = "Search or ask, e.g. What does the US fund?";
+const PLACEHOLDER = "What does my government support?";
 const TYPE_NAMES = Object.values(labels.investmentTypes);
 
 function hrefFor(r: SearchResult): string {
@@ -180,24 +179,6 @@ export default function SiteSearch({
         >
           Search
         </button>
-      </div>
-
-      <div className="mt-3 flex flex-wrap gap-2">
-        {SUGGESTIONS.map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => {
-              setQuery(s);
-              setOpen(true);
-              setHighlight(-1);
-              inputRef.current?.focus();
-            }}
-            className="rounded-full border border-slate-200 bg-white px-3 py-1 text-sm text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            {s}
-          </button>
-        ))}
       </div>
 
       {showDropdown && (
