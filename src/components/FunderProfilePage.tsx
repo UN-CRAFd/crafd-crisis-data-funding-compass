@@ -56,7 +56,16 @@ const TYPE_KEYS = [
 const TYPE_NAMES = TYPE_KEYS.map((k) => labels.investmentTypes[k]);
 
 const CO_FUNDER_LIMIT = 10;
-const AGENCY_LIMIT = 6;
+const AGENCY_LIMIT = 3;
+
+// In-page navigation: section ids and labels, in page order
+const NAV_SECTIONS = [
+  { id: "portfolio", label: "Portfolio" },
+  { id: "org-types", label: "Organization types" },
+  { id: "funds-alongside", label: "Funds alongside" },
+  { id: "network", label: "Network" },
+  { id: "organizations", label: "Organizations" },
+] as const;
 const EMPTY_STRINGS: string[] = [];
 const NOOP = () => {};
 const EMPTY_THEMES: Record<string, string[]> = {};
@@ -83,6 +92,8 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
   const [showAllCoFunders, setShowAllCoFunders] = useState(false);
   const [compareSearch, setCompareSearch] = useState("");
   const [showNetwork, setShowNetwork] = useState(true);
+  const [activeSection, setActiveSection] = useState<string>(NAV_SECTIONS[0].id);
+  const preferredSection = useRef<string | null>(null);
   const [orgSort, setOrgSort] = useState<{ key: "name" | "products" | "others"; dir: "asc" | "desc" }>({
     key: "name",
     dir: "asc",
@@ -205,6 +216,33 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
     );
   }, [organizations, memberStates, funder, includeUN]);
 
+  // Highlight the jump link of the section currently in view
+  const hasSections = profile !== null && !onlyUnOrgs;
+  useEffect(() => {
+    if (!hasSections) return;
+    const visible = new Set<string>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) visible.add(e.target.id);
+          else visible.delete(e.target.id);
+        });
+        // Portfolio and Organization types sit side by side, so a clicked link wins while visible
+        const preferred = preferredSection.current;
+        if (preferred && !visible.has(preferred)) preferredSection.current = null;
+        const pick =
+          preferredSection.current ?? NAV_SECTIONS.find((sec) => visible.has(sec.id))?.id;
+        if (pick) setActiveSection(pick);
+      },
+      { rootMargin: "-150px 0px -55% 0px" },
+    );
+    NAV_SECTIONS.forEach((sec) => {
+      const el = document.getElementById(sec.id);
+      if (el) observer.observe(el);
+    });
+    return () => observer.disconnect();
+  }, [hasSections]);
+
   // Average share of each type across all funders (average of each funder's share)
   const averageShare = useMemo(() => {
     const withProducts = allSummaries.filter((s) => s.products > 0);
@@ -273,12 +311,13 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
   }
 
   const funderSlug = toUrlSlug(funder);
-  const visibleAgencies = showAllAgencies ? agencies : agencies.slice(0, AGENCY_LIMIT);
+  const agencyList = agencies.filter((a) => !/^unspecified agency$/i.test(a.trim()));
+  const visibleAgencies = showAllAgencies ? agencyList : agencyList.slice(0, AGENCY_LIMIT);
   const visibleCoFunders = showAllCoFunders
     ? profile.coFunders
     : profile.coFunders.slice(0, CO_FUNDER_LIMIT);
   const chip =
-    "rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300";
+    "rounded-full bg-slate-100 px-2 py-px text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300";
   const totalOrgs = profile.summary.organizations;
   const totalProducts = profile.summary.products;
   const maxOrgTypeCount = Math.max(...profile.orgTypes.map((t) => t.count), 1);
@@ -411,7 +450,19 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
           {funderType && (
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{funderType}</p>
           )}
-          {agencies.length > 0 && (
+          <p className="mt-3 max-w-3xl text-lg text-slate-700 dark:text-slate-200">
+            {totalOrgs > 0 ? (
+              <>
+                {funder} supports <strong className="font-bold">{totalOrgs}</strong>{" "}
+                {totalOrgs === 1 ? "organization" : "organizations"} working on crisis data.
+              </>
+            ) : (
+              <>{funder} supports organizations working on crisis data.</>
+            )}{" "}
+            Below you can see what kind of work it funds, who it funds alongside, and which
+            organizations it supports.
+          </p>
+          {agencyList.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
               <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
                 Funds crisis data through:
@@ -434,24 +485,17 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
                   {a}
                 </span>
               ))}
-              {agencies.length > AGENCY_LIMIT && (
+              {agencyList.length > AGENCY_LIMIT && (
                 <button
                   type="button"
                   onClick={() => setShowAllAgencies((v) => !v)}
-                  className="cursor-pointer rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                  className="cursor-pointer rounded-full bg-slate-100 px-2 py-px text-[11px] text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:hover:text-slate-200"
                 >
-                  {showAllAgencies ? "Show fewer" : `+${agencies.length - AGENCY_LIMIT} more`}
+                  {showAllAgencies ? "Show fewer" : `+${agencyList.length - AGENCY_LIMIT} more`}
                 </button>
               )}
             </div>
           )}
-          <p className="mt-3 max-w-2xl text-sm text-slate-500 dark:text-slate-400">
-            {totalOrgs > 0
-              ? `${funder} supports ${totalOrgs} ${totalOrgs === 1 ? "organization" : "organizations"} working on crisis data.`
-              : `${funder} supports organizations working on crisis data.`}{" "}
-            Below you can see what kind of work it funds, who it funds alongside, and which
-            organizations it supports.
-          </p>
         </div>
         <div className="flex flex-col items-start gap-3 sm:items-end">
           <DropdownMenu onOpenChange={(open) => !open && setCompareSearch("")}>
@@ -518,7 +562,7 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
           {/* Stat cards */}
           <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             {stats.map((s) => {
-              const cls = `rounded-xl border p-5 ${
+              const cls = `flex flex-col items-start justify-start rounded-xl border p-4 ${
                 s.highlight
                   ? "border-[var(--brand-border)]"
                   : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
@@ -536,9 +580,9 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
                       {s.value}
                     </span>
                   </p>
-                  <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">{s.label}</p>
+                  <p className="mt-1.5 text-sm text-slate-700 dark:text-slate-300">{s.label}</p>
                   {s.sub && (
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{s.sub}</p>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{s.sub}</p>
                   )}
                 </>
               );
@@ -564,13 +608,51 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
             })}
           </section>
 
+          {/* In-page navigation: sticks under the fixed site header */}
+          <nav
+            aria-label="On this page"
+            className="sticky top-[72px] z-20 border-b border-slate-200 bg-white/85 backdrop-blur dark:border-slate-700 dark:bg-slate-950/85"
+          >
+            <ul className="flex items-center gap-1 overflow-x-auto py-2 text-sm whitespace-nowrap">
+              {NAV_SECTIONS.map((sec, i) => (
+                <li key={sec.id} className="flex items-center gap-1">
+                  {i > 0 && (
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                      ·
+                    </span>
+                  )}
+                  <a
+                    href={`#${sec.id}`}
+                    aria-current={activeSection === sec.id ? "true" : undefined}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      preferredSection.current = sec.id;
+                      setActiveSection(sec.id);
+                      document
+                        .getElementById(sec.id)
+                        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                    className={`rounded-full px-3 py-1 transition-colors ${
+                      activeSection === sec.id
+                        ? "font-semibold"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                    }`}
+                    style={activeSection === sec.id ? { color: "var(--brand-primary)" } : undefined}
+                  >
+                    {sec.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
           {/* A: Portfolio by type | B: Organization types */}
           <section className="grid gap-6 lg:grid-cols-2">
-            <div className={card}>
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+            <div id="portfolio" className={`${card} scroll-mt-36`}>
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
                 Portfolio by type
               </h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
                 The kinds of data work this funder supports, by type of data product.
               </p>
               <div className="mt-3 mb-4 flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
@@ -630,11 +712,11 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
               </p>
             </div>
 
-            <div className={card}>
-              <h2 className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">
+            <div id="org-types" className={`${card} scroll-mt-36`}>
+              <h2 className="mb-1 text-lg font-semibold text-slate-900 dark:text-white">
                 Organization types
               </h2>
-              <p className="mb-4 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mb-5 text-sm text-slate-600 dark:text-slate-400">
                 The kinds of organizations that receive its support.
               </p>
               {profile.orgTypes.length === 0 ? (
@@ -671,11 +753,11 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
           </section>
 
           {/* C: Funds alongside */}
-          <section className={card}>
-            <h2 className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">
+          <section id="funds-alongside" className={`${card} scroll-mt-36`}>
+            <h2 className="mb-1 text-lg font-semibold text-slate-900 dark:text-white">
               Funds alongside
             </h2>
-            <p className="mb-4 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mb-5 text-sm text-slate-600 dark:text-slate-400">
               Other funders that support the same organizations as {funder}.
             </p>
             {profile.coFunders.length === 0 ? (
@@ -723,14 +805,17 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
           </section>
 
           {/* D: Network graph */}
-          <section className="rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+          <section
+            id="network"
+            className="scroll-mt-36 rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
+          >
             <button
               type="button"
               onClick={() => setShowNetwork((v) => !v)}
               aria-expanded={showNetwork}
               className="flex w-full items-center justify-between p-6 text-left"
             >
-              <span className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+              <span className="flex items-center gap-2 text-lg font-semibold text-slate-900 dark:text-white">
                 <Network className="h-4 w-4 text-[var(--brand-primary)]" />
                 Network graph
               </span>
@@ -739,7 +824,7 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
               />
             </button>
             {showNetwork && (
-              <p className="-mt-3 px-6 pb-4 text-xs text-slate-500 dark:text-slate-400">
+              <p className="-mt-3 px-6 pb-5 text-sm text-slate-600 dark:text-slate-400">
                 Each point is a funder, organization or data product, and lines show who supports
                 whom. Hover over a point to highlight its connections, click an organization to
                 open its profile, drag points to rearrange them, and scroll to zoom.
@@ -775,11 +860,11 @@ export default function FunderProfilePage({ slug }: { slug: string }) {
           </section>
 
           {/* Organizations supported */}
-          <section ref={orgsTableRef} className={`${card} scroll-mt-28`}>
-            <h2 className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">
+          <section id="organizations" ref={orgsTableRef} className={`${card} scroll-mt-36`}>
+            <h2 className="mb-1 text-lg font-semibold text-slate-900 dark:text-white">
               Organizations supported
             </h2>
-            <p className="mb-4 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mb-5 text-sm text-slate-600 dark:text-slate-400">
               Every organization {funder} supports. Click one to see its full profile.
             </p>
             {onlyFilter && (
