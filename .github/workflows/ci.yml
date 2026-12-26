@@ -46,10 +46,11 @@ jobs:
             - name: Set up uv
               uses: astral-sh/setup-uv@v10.4.2
               with:
-                  enable-cache: true
+                  version: latest-known
+                  require-checksums: true
 
             - name: Install dependencies from lockfile
-              run: uv sync --frozen
+              run: uv sync --locked
 
             - name: Test
-              run: uv run pytest
+              run: uv run --locked pytest
