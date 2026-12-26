@@ -30,7 +30,7 @@ For UI changes, also look at the running app (Playwright MCP is available for th
 
 `pnpm dev` deletes `.next` before starting. A stale `.next` (a production build next to old dev output) once sent every page into an endless reload loop: "[Fast Refresh] rebuilding" repeating in the browser console and "✓ Compiled" repeating in the server log. If that ever happens, restart `pnpm dev`. Don't run `pnpm build` while the dev server is running.
 
-Python data pipeline (uv, Python ≥3.13):
+Python data pipeline (uv, Python ≥3.14):
 
 ```bash
 uv sync

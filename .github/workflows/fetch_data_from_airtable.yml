@@ -11,15 +11,16 @@ jobs:
         environment: Production
         steps:
             - name: Checkout repository
-              uses: actions/checkout@v4
+              uses: actions/checkout@v4.4.0
 
             - name: Set up uv
-              uses: astral-sh/setup-uv@v6
+              uses: astral-sh/setup-uv@v10.4.2
               with:
-                  enable-cache: true
+                  version: latest-known
+                  require-checksums: true
 
             - name: Install dependencies from lockfile
-              run: uv sync --frozen
+              run: uv sync --locked
 
             - name: Run data fetching script to PostgreSQL
               env:
@@ -37,5 +38,5 @@ jobs:
                   AZURE_POSTGRES_PASSWORD: ${{ secrets.AZURE_POSTGRES_PASSWORD }}
               run: |
                   echo "Starting data fetch to PostgreSQL with validation..."
-                  uv run python python/01b_fetch_airtable_to_sql.py
+                  uv run --locked python python/01b_fetch_airtable_to_sql.py
                   echo "✅ Data validation passed and synced to PostgreSQL"
