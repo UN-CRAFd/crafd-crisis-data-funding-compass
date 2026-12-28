@@ -10,13 +10,13 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - name: Checkout repository
-              uses: actions/checkout@v4.4.0
+              uses: actions/checkout@v7.0.1
 
             - name: Set up pnpm
-              uses: pnpm/action-setup@v4.3.0
+              uses: pnpm/action-setup@v6.1.1
 
             - name: Set up Node
-              uses: actions/setup-node@v4.4.0
+              uses: actions/setup-node@v7.2.0
               with:
                   node-version: 24
                   cache: pnpm
@@ -41,7 +41,7 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - name: Checkout repository
-              uses: actions/checkout@v4.4.0
+              uses: actions/checkout@v7.0.1
 
             - name: Set up uv
               uses: astral-sh/setup-uv@v10.4.2
